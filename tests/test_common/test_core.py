@@ -659,9 +659,9 @@ class TestTrainBufferSpill:
             CoreConfig(train_buffer_max_records=0)
 
     def test_core_still_exports_train_buffer(self) -> None:
-        from detectmatelibrary.common.core import TrainBuffer
-        from detectmatelibrary.common._core_op._train_buffer import TrainBuffer as Moved
-        assert TrainBuffer is Moved
+        from detectmatelibrary.common.core import TrainBufferOld
+        from detectmatelibrary.common._core_op._train_buffer import TrainBufferOld as Moved
+        assert TrainBufferOld is Moved
 
     def test_spilled_configure_data_trains_in_order(self, tmp_path) -> None:
         config = MockConfigWithTraining(

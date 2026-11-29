@@ -7,7 +7,7 @@ from detectmatelibrary.common._core_op._basic_component import (
     TOutput,
 )
 from detectmatelibrary.common._core_op._fit_logic import FitLogic
-from detectmatelibrary.common._core_op._train_buffer import TrainBuffer
+from detectmatelibrary.common._core_op._train_buffer import TrainBufferOld
 
 from detectmatelibrary.utils.data_buffer import DataBuffer, ArgsBuffer, BufferMode
 from detectmatelibrary.utils.id_generator import SimpleIDGenerator
@@ -94,7 +94,7 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             data_use_configure=self.config.data_use_configure,
             data_use_training=self.config.data_use_training,
         )
-        self.buffer_train = TrainBuffer(
+        self.buffer_train = TrainBufferOld(
             self.input_schema,
             max_records=self.config.train_buffer_max_records,
             spill_dir=self.config.train_buffer_dir,

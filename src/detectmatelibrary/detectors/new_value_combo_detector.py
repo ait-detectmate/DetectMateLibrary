@@ -3,7 +3,7 @@ from detectmatelibrary.common._config._compile import (
     get_configured_variables,
     get_instance_variables,
 )
-from detectmatelibrary.common._core_op._train_buffer import TrainBuffer
+from detectmatelibrary.common._core_op._train_buffer import TrainBufferOld
 from detectmatelibrary.base_detectors import (
     SingleStabilityTracker,
     VariableAutoConfigParams,
@@ -102,7 +102,7 @@ class NewValueComboDetector(VariableDetector):
             {"converter_function": get_all_possible_combos}, classified=True
         )
         # configure inputs for the second pass; past train_buffer_max_records they spill to disk
-        self.inputs = TrainBuffer(
+        self.inputs = TrainBufferOld(
             ParserSchema,
             max_records=self.config.train_buffer_max_records,
             spill_dir=self.config.train_buffer_dir,

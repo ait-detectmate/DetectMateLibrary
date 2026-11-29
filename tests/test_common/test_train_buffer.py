@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import detectmatelibrary.schemas as sc
-from detectmatelibrary.common._core_op._train_buffer import TrainBuffer
+from detectmatelibrary.common._core_op._train_buffer import TrainBufferOld
 from detectmatelibrary.utils.data_buffer import ArgsBuffer, BufferMode, DataBuffer
 
 _MOD = "detectmatelibrary.common._core_op._train_buffer"
@@ -44,8 +44,8 @@ def _ids(records) -> list[str]:
     return [r["logID"] for r in records]
 
 
-def _buffer(tmp_path: Path, max_records: int, window: int | None = None, name: str = "c") -> TrainBuffer:
-    return TrainBuffer(
+def _buffer(tmp_path: Path, max_records: int, window: int | None = None, name: str = "c") -> TrainBufferOld:
+    return TrainBufferOld(
         sc.LogSchema, max_records=max_records, spill_dir=str(tmp_path), window=window, name=name
     )
 
@@ -126,7 +126,7 @@ class TestSpill:
 
     def test_default_dir_is_the_system_temp_dir(self, tmp_path, monkeypatch):
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-        buf = TrainBuffer(sc.LogSchema, max_records=1, name="c")
+        buf = TrainBufferOld(sc.LogSchema, max_records=1, name="c")
         buf.add(_log(0))
         assert len(_run_dirs(tmp_path)) == 1
         assert _ids(buf) == ["0"]
