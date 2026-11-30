@@ -21,11 +21,9 @@ class NewValueDetector(VariableDetector):
     def __init__(
         self,
         name: str = "NewValueDetector",
-        config: NewValueDetectorConfig | dict[str, Any] | None = None,
+        config: NewValueDetectorConfig | dict[str, Any] = NewValueDetectorConfig(),
     ) -> None:
-        if config is None:
-            config = NewValueDetectorConfig()
-        elif isinstance(config, dict):
+        if isinstance(config, dict):
             config = NewValueDetectorConfig.from_dict(config, name)
         super().__init__(name=name, config=config)
         self.config: NewValueDetectorConfig  # type narrowing for IDE
