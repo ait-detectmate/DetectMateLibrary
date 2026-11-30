@@ -1,4 +1,8 @@
-from detectmatelibrary.base_detectors import SingleStabilityTracker, VariableDetector, VariableDetectorConfig
+from detectmatelibrary.base_detectors import (
+    SingleStabilityTracker,
+    VariableDetector,
+    VariableDetectorConfig,
+)
 
 from typing import Any, Optional
 
@@ -17,9 +21,11 @@ class NewValueDetector(VariableDetector):
     def __init__(
         self,
         name: str = "NewValueDetector",
-        config: NewValueDetectorConfig | dict[str, Any] = NewValueDetectorConfig(),
+        config: NewValueDetectorConfig | dict[str, Any] | None = None,
     ) -> None:
-        if isinstance(config, dict):
+        if config is None:
+            config = NewValueDetectorConfig()
+        elif isinstance(config, dict):
             config = NewValueDetectorConfig.from_dict(config, name)
         super().__init__(name=name, config=config)
         self.config: NewValueDetectorConfig  # type narrowing for IDE
