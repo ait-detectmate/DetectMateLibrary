@@ -118,7 +118,10 @@ markers:
 
 ```python title="Add code"
 # ;--8<-- [start:basic]
-from detectmatelibrary.parsers.logbatcher import LogBatcherParser, LogBatcherParserConfig
+from detectmatelibrary.parsers.logbatcher import (
+    LogBatcherParser,
+    LogBatcherParserConfig,
+)
 # ...
 # ;--8<-- [end:basic]
 ```
@@ -137,7 +140,7 @@ You can also include the whole file by dropping the `:section` suffix
 are the norm. Because `check_paths: true` is set, the build aborts if the file or
 marker doesn't exist, so a missing snippet is caught at build time.
 
-**3. Make sure it's testable.** The test (`tests/test_docs/test_doc_examples.py`)
+**3. Make sure it's testable.** The test (`tests/e2e/test_doc_examples.py`)
 globs every `.py` under `docs/examples/` and runs each one as a script via
 `runpy.run_path(..., run_name="__main__")`. There is no plugin and no assert
 requirement: a snippet passes as long as it runs standalone without raising. If
@@ -147,7 +150,7 @@ plain `pytest` run skips it; pass `--run-ignored` (as CI does) to include it:
 
 ```console title="Run different unit tests"
 uv run --dev pytest --run-ignored                    # whole suite, snippets included
-uv run --dev pytest tests/test_docs --run-ignored    # snippets only
+uv run --dev pytest tests/e2e/test_doc_examples.py --run-ignored    # snippets only
 ```
 
 **4. Component pages: a YAML file, and generated argument tables.** Each parser and
