@@ -1038,3 +1038,56 @@ class TestNewValueComboDetectorAllCombos:
         ]
         assert list(forward.config.events[1].instances) == expected
         assert list(backward.config.events[1].instances) == expected
+
+
+class TestNewValueComboDetectorLoadedState:
+    """A detector loaded from a saved state keeps learning combinations: the
+    saved state holds only the JSON-serializable tracker arguments, so the
+    combination converter is set again after loading."""
+
+    @staticmethod
+    def _detector(persist=None):
+        events = {
+            event_id: {
+                "pair": {
+                    "params": {},
+                    "variables": [
+                        {"pos": 0, "name": "var_0", "params": {}},
+                        {"pos": 1, "name": "var_1", "params": {}},
+                    ],
+                }
+            }
+            for event_id in (1, 2, 3)
+        }
+        entry = {"method_type": "new_value_combo_detector", "auto_config": False, "events": events}
+        if persist is not None:
+            entry["persist"] = persist
+        return NewValueComboDetector(name="Loaded", config={"detectors": {"Loaded": entry}})
+
+    @pytest.mark.parametrize("load", ["import_state", "auto_load"])
+    def test_combos_learned_after_loading_are_known(self, load):
+        record = TestNewValueComboDetectorAllCombos._record
+        path = f"memory://nvcd_loaded/{load}"
+        with self._detector(persist={"path": path}) as trained:  # saves on exit
+            trained.train(record(["a", "x"]))
+            trained.train(record(["a", "x"], event_id=3))
+            state = trained.export_state()
+
+        if load == "import_state":
+            detector = self._detector()
+            detector.import_state(state)
+        else:
+            detector = self._detector(persist={"path": path, "auto_load": True})
+
+        with detector:
+            # new combinations of two known events, and an event first seen after loading
+            detector.train(record(["b", "y"]))
+            detector.train(record(["b", "y"], event_id=3))
+            detector.train(record(["c", "z"], event_id=2))
+
+            trackers = detector.persistency.get_events_data()
+            for event_id in (1, 2, 3):
+                assert list(trackers[event_id].get_data()) == [("var_0", "var_1")]
+            for variables, event_id in [(["a", "x"], 1), (["b", "y"], 1), (["b", "y"], 3), (["c", "z"], 2)]:
+                assert not detector.detect(record(variables, event_id=event_id), sc.DetectorSchema())
+            assert detector.detect(record(["c", "y"], event_id=2), sc.DetectorSchema())
