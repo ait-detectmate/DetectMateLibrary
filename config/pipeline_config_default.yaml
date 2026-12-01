@@ -133,3 +133,21 @@ detectors:
                     header_variables:
                         - pos: level
                           params: {}
+
+    MissingValueDetector:
+        method_type: missing_value_detector
+        auto_config: False
+        params:
+            default_interval: 3600
+            realert_interval: 36000
+            combine_values: True
+        events:
+            1:
+                test:
+                    params: {}
+                    variables:
+                        - pos: 0
+                          name: var1
+                    header_variables:
+                        - pos: level
+                          params: {}

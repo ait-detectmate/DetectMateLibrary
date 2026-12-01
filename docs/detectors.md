@@ -100,14 +100,15 @@ The detectors are numbered from simplest to most complex, and the sidebar lists 
 | 02 | [New Event Detector](detectors/new_event.md) | Event IDs (log templates) never seen in training. |
 | 03 | [New Value Detector](detectors/new_value.md) | Values of a variable never seen in training. |
 | 04 | [New Value Combo Detector](detectors/combo.md) | Combinations of values never seen together in training. |
-| 05 | [Value Range Detector](detectors/value_range.md) | Numeric values outside the range seen in training. |
-| 06 | [Charset Detector](detectors/charset.md) | Characters in a variable never seen in training. |
-| 07 | [Event Sequence Detector](detectors/event_sequence.md) | Orders of consecutive event IDs never seen in training. |
-| 08 | [Bigram Frequency Detector](detectors/bigram_frequency.md) | Values whose character pairs are improbable under a learned frequency model. |
-| 09 | [SCVS Detector](detectors/scvs_detector.md) | Sequence Count Vector Set: windows whose event counts never occurred in training. |
-| 10 | [ECVC Detector](detectors/ecvc_detector.md) | Event Count Vector Clustering: windows whose event counts are far from those seen in training. |
-| 11 | [DeepLog Detector](detectors/deeplog.md) | Unexpected next events in a sequence, predicted by an LSTM. |
-| 12 | [LogBERT Detector](detectors/logbert.md) | Unexpected events in a sequence, predicted by a Transformer. |
+| 05 | [Missing Value Detector](detectors/missing_value.md) | Values seen in training that stop appearing for longer than a set time. |
+| 06 | [Value Range Detector](detectors/value_range.md) | Numeric values outside the range seen in training. |
+| 07 | [Charset Detector](detectors/charset.md) | Characters in a variable never seen in training. |
+| 08 | [Event Sequence Detector](detectors/event_sequence.md) | Orders of consecutive event IDs never seen in training. |
+| 09 | [Bigram Frequency Detector](detectors/bigram_frequency.md) | Values whose character pairs are improbable under a learned frequency model. |
+| 10 | [SCVS Detector](detectors/scvs_detector.md) | Sequence Count Vector Set: windows whose event counts never occurred in training. |
+| 11 | [ECVC Detector](detectors/ecvc_detector.md) | Event Count Vector Clustering: windows whose event counts are far from those seen in training. |
+| 12 | [DeepLog Detector](detectors/deeplog.md) | Unexpected next events in a sequence, predicted by an LSTM. |
+| 13 | [LogBERT Detector](detectors/logbert.md) | Unexpected events in a sequence, predicted by a Transformer. |
 
 ## Configuration
 
@@ -201,7 +202,7 @@ Beyond the common parameters, detectors inherit the parameters of the group they
 
 ### Tracker detectors
 
-The detectors that keep their model in persistency stores ([New Event](detectors/new_event.md), [New Value](detectors/new_value.md), [New Value Combo](detectors/combo.md), [Value Range](detectors/value_range.md), [Charset](detectors/charset.md), [Event Sequence](detectors/event_sequence.md), [Bigram Frequency](detectors/bigram_frequency.md), [SCVS](detectors/scvs_detector.md), [ECVC](detectors/ecvc_detector.md)) share the following parameters, inherited from `TrackerDetectorConfig`. Only these detectors accept a `persist:` block (see [Saving state (persist)](#saving-state-persist)).
+The detectors that keep their model in persistency stores ([New Event](detectors/new_event.md), [New Value](detectors/new_value.md), [New Value Combo](detectors/combo.md), [Missing Value](detectors/missing_value.md), [Value Range](detectors/value_range.md), [Charset](detectors/charset.md), [Event Sequence](detectors/event_sequence.md), [Bigram Frequency](detectors/bigram_frequency.md), [SCVS](detectors/scvs_detector.md), [ECVC](detectors/ecvc_detector.md)) share the following parameters, inherited from `TrackerDetectorConfig`. Only these detectors accept a `persist:` block (see [Saving state (persist)](#saving-state-persist)).
 
 <!-- Start tracker_arguments -->
 ???+ note "Top level"
@@ -219,7 +220,7 @@ The detectors that keep their model in persistency stores ([New Event](detectors
 
 ### Per-variable model detectors
 
-The tracker detectors that learn a per-variable model ([Bigram Frequency](detectors/bigram_frequency.md), [Charset](detectors/charset.md), [New Value Combo](detectors/combo.md), [New Value](detectors/new_value.md), [Value Range](detectors/value_range.md)) also share the following parameters, inherited from `VariableDetectorConfig`.
+The tracker detectors that learn a per-variable model ([Bigram Frequency](detectors/bigram_frequency.md), [Charset](detectors/charset.md), [New Value Combo](detectors/combo.md), [Missing Value](detectors/missing_value.md), [New Value](detectors/new_value.md), [Value Range](detectors/value_range.md)) also share the following parameters, inherited from `VariableDetectorConfig`.
 
 <!-- Start variable_arguments -->
 ??? note "auto_config_params (read only while auto_config is true)"

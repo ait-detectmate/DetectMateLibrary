@@ -116,7 +116,7 @@ After training completes, variable detectors with `auto_config=False` automatica
 A layer between `common/` and `detectors`, imported as `from detectmatelibrary.bases.base_detectors import ...`:
 
 - **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, implements `export_state`/`import_state` and federation (`to_binary`, `from_binary`, `aggregate_strategy`, `finalize_federation`). `TrackerDetectorConfig` adds `persist` and `allow_fed`.
-  - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, Charset, ValueRange, BigramFrequency).
+  - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, MissingValue, Charset, ValueRange, BigramFrequency).
   - NewEvent, EventSequence, SCVS and ECVC subclass `TrackerDetector` directly.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
 
