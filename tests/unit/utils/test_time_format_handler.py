@@ -4,6 +4,7 @@ from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
 tfh = TimeFormatHandler()
 
+
 def test_iso_z():
     s = "2023-01-02T03:04:05Z"
     expected = int(datetime.fromisoformat("2023-01-02T03:04:05+00:00").timestamp())
@@ -12,7 +13,9 @@ def test_iso_z():
 
 def test_iso_ms_z():
     s = "2023-01-02T03:04:05.123Z"
-    expected = int(datetime.fromisoformat("2023-01-02T03:04:05.123000+00:00").timestamp())
+    expected = int(
+        datetime.fromisoformat("2023-01-02T03:04:05.123000+00:00").timestamp()
+    )
     assert tfh.parse_timestamp(s) == str(expected)
 
 
