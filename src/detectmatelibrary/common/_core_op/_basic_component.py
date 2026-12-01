@@ -4,6 +4,7 @@ from detectmatelibrary.common._config import BasicConfig
 
 from typing import Any, Dict, Generic, List
 from typing_extensions import TypeVar
+from copy import deepcopy
 
 TInput = TypeVar("TInput", bound=BaseSchema, default=BaseSchema)
 TOutput = TypeVar("TOutput", bound=BaseSchema, default=BaseSchema)
@@ -11,29 +12,30 @@ TOutput = TypeVar("TOutput", bound=BaseSchema, default=BaseSchema)
 
 class Component(Generic[TInput, TOutput]):
     """Empty methods."""
+
     def __init__(
         self,
         name: str,
         type_: str = "Core",
         config: BasicConfig = BasicConfig(),
     ) -> None:
-        self.name, self.type_, self.config = name, type_, config
+        self.name, self.type_, self.config = name, type_, deepcopy(config)
 
     def __repr__(self) -> str:
         return f"<{self.type_}> {self.name}: {self.config}"
 
-    def run(
-        self, input_: List[TInput] | TInput, output_: TOutput
-    ) -> bool:
+    def run(self, input_: List[TInput] | TInput, output_: TOutput) -> bool:
         return False
 
     def train(
-        self, input_: List[TInput] | TInput,
+        self,
+        input_: List[TInput] | TInput,
     ) -> None:
         pass
 
     def configure(
-        self, input_: List[TInput] | TInput,
+        self,
+        input_: List[TInput] | TInput,
     ) -> None:
         pass
 
