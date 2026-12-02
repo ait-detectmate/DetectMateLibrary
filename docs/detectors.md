@@ -209,11 +209,6 @@ The detectors that keep their model in persistency stores ([New Event](detectors
     | Field | Type | Default | Description |
     |---|---|---|---|
     | `persist` | object, null | None | Periodic state saving (path, interval_seconds, events_until_save, auto_load, storage_options). None disables it. See Saving state (persist) on the Detectors page. |
-
-???+ note "params"
-
-    | Field | Type | Default | Description |
-    |---|---|---|---|
 <!-- End tracker_arguments -->
 
 ### Per-variable model detectors
