@@ -366,3 +366,12 @@ class TestEventCorrelationDetectorAMinerDifferences:
         _run(detector, lines)
         found = _run(detector, [(1, time), (1, time + 4), (2, time + 6), (1, time + 10), (2, time + 11)])
         assert _keys(found) == {2: {"EventID 1 -> EventID 2"}}
+
+    def test_event_is_not_paired_with_itself(self):
+        """AMiner skips "1 -> 1" but learns "1 <- 1", which every event 1
+        resolves itself: it never alerts and takes a place among
+        max_hypotheses."""
+        lines, _ = _pairs(20)
+        detector = _detector(training=len(lines), **STRICT)
+        _run(detector, lines)
+        assert _rules(detector) == {("forward", 1, 2, 5), ("back", 2, 1, 5)}

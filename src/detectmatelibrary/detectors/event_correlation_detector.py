@@ -362,8 +362,8 @@ class EventCorrelationDetector(TrackerDetector):
         if self._open >= self.config.max_hypotheses:
             return
         for candidate, _ in self._candidates:
-            if forward and candidate == event:
-                continue  # AMiner skips A => A, but not A <= A
+            if candidate == event:
+                continue  # an event is not paired with itself
             trigger, implied = (candidate, event) if forward else (event, candidate)
             if self._hypotheses[forward].has(trigger, implied) or self._rules[forward].has(trigger, implied):
                 continue
