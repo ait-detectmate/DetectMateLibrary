@@ -9,7 +9,7 @@ from detectmatelibrary import schemas as sc
 from pydantic import model_validator
 from pydantic import Field
 
-from typing_extensions import override, Optional
+from typing_extensions import Optional, Self, override
 from typing import Any
 import re
 
@@ -111,7 +111,5 @@ class CoreParser(CoreComponent[sc.LogSchema, sc.ParserSchema]):
         pass
 
     @override
-    def from_binary(self, binary: bytes) -> "CoreParser":
-        new = type(self)(name=self.name, config=self.config)
-        new.load_binary(binary)
-        return new
+    def _new_for_binary(self) -> Self:
+        return type(self)(name=self.name, config=self.config)

@@ -700,10 +700,11 @@ class TestEventSequenceDetectorFederation:
     """Federated state is restored after construction, so it has to adopt the
     persisted length like import_state does."""
 
-    def test_from_binary_adopts_persisted_sequence_length(self):
+    def test_load_binary_adopts_persisted_sequence_length(self):
         trained = _trained_fed_detector()
 
-        restored = _fed_detector(4).from_binary(trained.to_binary())
+        restored = _fed_detector(4)
+        restored.load_binary(trained.to_binary())
 
         assert restored.config.fixed_window_size == 3
         assert restored.get_known_sequences() == _CYCLE_3_GRAMS

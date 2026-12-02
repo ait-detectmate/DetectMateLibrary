@@ -265,8 +265,8 @@ use, and `self.auto_conf_persistency`, the configure-phase store. Override
 
 Rebuild fields derived from the stores (a count vector, a window length) in
 `_sync_from_state()`. `TrackerDetector` calls it at the end of `__init__`
-(after a possible `auto_load`), after `import_state()`, on the detector
-`from_binary()` returns, and on every component after `aggregate_strategy()`.
+(after a possible `auto_load`), after `import_state()` or `load_binary()`, and
+on every component after `aggregate_strategy()`.
 The first call runs inside `TrackerDetector.__init__`, so anything it reads or
 writes must exist before `super().__init__()` returns: declare it as a class
 attribute or assign it before the call.

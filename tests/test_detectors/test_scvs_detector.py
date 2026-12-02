@@ -148,12 +148,13 @@ def _fed_detector(window_size):
 class TestSCVSDetectorRestoredState:
     """State counted over another window size warns on every restore path."""
 
-    def test_warns_after_from_binary(self, caplog):
+    def test_warns_after_load_binary(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
+        restored = _fed_detector(4)
 
         with caplog.at_level(logging.WARNING):
-            _fed_detector(4).from_binary(trained.to_binary())
+            restored.load_binary(trained.to_binary())
 
         assert any("window_size 3" in r.message for r in caplog.records)
 

@@ -347,15 +347,35 @@ class TestECVCDetectorRestoredState:
     """State that arrives after construction warns on a window-size mismatch
     and rebuilds the count vectors."""
 
-    def test_from_binary_warns_and_rebuilds_count_vectors(self, caplog):
+    def test_load_binary_warns_and_rebuilds_count_vectors(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
+        restored = _fed_detector(4)
 
         with caplog.at_level(logging.WARNING):
-            restored = _fed_detector(4).from_binary(trained.to_binary())
+            restored.load_binary(trained.to_binary())
 
         assert any("window_size 3" in r.message for r in caplog.records)
         assert restored.count_vecs is not None
+
+    @pytest.mark.parametrize("incoming_windows", [[], [[0, 1, 2]]], ids=["empty", "single-window"])
+    def test_load_binary_replaces_cached_model(self, incoming_windows):
+        receiver = _fed_detector(3)
+        for event_id in range(5):
+            receiver.train(_window([event_id] * 3))
+        receiver.post_train()
+        assert receiver.threshold > 0
+
+        trained = _fed_detector(3)
+        for window in incoming_windows:
+            trained.train(_window(window))
+        trained.post_train()
+
+        receiver.load_binary(trained.to_binary())
+
+        np.testing.assert_equal(receiver.count_vecs, trained.count_vecs)
+        assert receiver.known_vecs == trained.known_vecs
+        assert receiver.threshold == trained.threshold
 
     def test_aggregate_warns_and_rebuilds_count_vectors(self, caplog):
         trained = _fed_detector(3)

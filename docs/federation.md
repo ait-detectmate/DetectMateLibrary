@@ -1,28 +1,26 @@
 # Federation [[Code](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/common/_core_op/_fed_component.py)]
 
-This section explains how to use the federation setup. For a component to support federation, it must implement the following methods:
+Components with federated state implement these hooks.
 
 ```python title="Federation methods"
 def to_binary(self) -> bytes | None:
-    """(Federation only) Serialize to bytes for federation operations."""
+    """Serialize the component's state."""
 
-def from_binary(self, binary: bytes) -> object:
-    """Build a new component from the received state."""
+def load_binary(self, binary: bytes) -> None:
+    """Restore the received state into this component."""
 
 def aggregate_strategy(self, components: set["FedOperations"]) -> None:
-    """(Federation only) Define how to aggregate a set of federated components."""
-
-def finalize_federation(self) -> None:
-    """Finish the federation round."""
+    """Aggregate the models of the supplied components."""
 ```
 
-Tracker detectors inherit federation from `base_detectors.TrackerDetector`.
-They merge the event and variable trackers already in memory. Binary transfers
-use the ZIP snapshot format from `export_state()`. [Persistency](auxiliar/persistency.md#merging-tracker-state)
+`CoreComponent.from_binary()` creates a new component and then calls its
+`load_binary()` method. The factory supplies `name` and `config` to detector
+constructors. Call `load_binary()` directly to update an existing detector.
 
-The Bigram Frequency detector is also a tracker detector, but it disables the binary transfer: its `to_binary()` returns empty bytes. It therefore supports **Combine first** only, not **Stack later**.
-
-`from_binary` rebuilds the detector as `type(self)(name=..., config=...)`, so a `TrackerDetector` subclass must be constructible from its name and config alone; give any other constructor argument a default.
+All tracker detectors inherit the federation hooks from
+`base_detectors.TrackerDetector`. They merge the event and variable trackers
+already in memory and transfer ZIP snapshots from `export_state()`.
+[Persistency](auxiliar/persistency.md#merging-tracker-state)
 
 There are two main ways to use federation:
 

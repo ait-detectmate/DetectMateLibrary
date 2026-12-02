@@ -11,7 +11,7 @@ from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
 from detectmatelibrary.schemas import ParserSchema
 
-from typing_extensions import Self, override
+from typing_extensions import override
 from typing import Any, Dict, Optional, cast
 from pydantic import Field
 
@@ -106,8 +106,8 @@ class TrackerDetector(CoreDetector):
         """Bring fields derived from the stores back in line with them.
 
         Called whenever the stores change without training: at the end of
-        `__init__` (after a possible `auto_load`), after `import_state`, on
-        the detector `from_binary` returns, and on every component after
+        `__init__` (after a possible `auto_load`), after `import_state` or
+        `load_binary`, and on every component after
         `aggregate_strategy`. The default does nothing.
 
         Ordering rule: the first call runs inside `TrackerDetector.__init__`,
@@ -157,12 +157,9 @@ class TrackerDetector(CoreDetector):
         return cast(bytes, save_state(self.persistency))
 
     @override
-    def from_binary(self, binary: bytes) -> Self:
-        """A new detector with this name and config, holding the state in
-        `binary`."""
-        other = type(self)(name=self.name, config=self.config)
-        other.import_state(binary)
-        return other
+    def load_binary(self, binary: bytes) -> None:
+        """Update this detector with a binary tracker snapshot."""
+        self.import_state(binary)
 
     @override
     def aggregate_strategy(self, components: set[FedOperations]) -> None:

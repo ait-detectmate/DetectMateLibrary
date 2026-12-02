@@ -133,14 +133,17 @@ class ECVCDetector(CountVectorDetector):
     @override
     def _sync_from_state(self) -> None:
         super()._sync_from_state()
-        self.build_count_vec()  # no-op while no count vectors are stored
+        self.build_count_vec()
 
     def build_count_vec(self) -> None:
         seqs = sorted(
             decode_count_vec(str(encoded))[1]
             for encoded in self.persistency.get_events_seen()
         )
+        self.threshold = 0.0
         if not seqs:
+            self.count_vecs = None
+            self.known_vecs = frozenset()
             return
 
         train_idx = ceil(len(seqs) * (1 - self.config.validation_per))

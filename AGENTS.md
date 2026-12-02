@@ -150,9 +150,9 @@ After training completes, variable detectors with `auto_config=False` automatica
 
 A layer between `common/` and `detectors/`, imported as `from detectmatelibrary.base_detectors import ...`:
 
-- **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, implements `export_state`/`import_state` and federation (`to_binary`, `from_binary`, `aggregate_strategy`, `finalize_federation`). `TrackerDetectorConfig` adds `persist` and `allow_fed`.
+- **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, and implements `export_state`/`import_state` and the federation hooks `to_binary`, `load_binary`, and `aggregate_strategy`. `TrackerDetectorConfig` adds `persist`.
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, Charset, ValueRange, BigramFrequency).
-  - NewEvent, EventSequence, SCVS and ECVC subclass `TrackerDetector` directly.
+  - NewEvent and EventSequence subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
 
 `CoreComponent.export_state()` returns `None` and `import_state()` is a no-op; only `TrackerDetector` has state. A `persist:` block on a non-tracker detector is a validation error.
@@ -223,11 +223,11 @@ class MyDetector(TrackerDetector):
         self._ingest(input_, variables={...}, event_id=input_["eventID"])
 ```
 
-Pass tracker kwargs by overriding `_event_data_kwargs()` / `_auto_conf_kwargs()`; build an extra store with `self._new_store()`. Keep `__init__` callable as `MyDetector(name=..., config=...)`: `from_binary()` rebuilds the detector that way, so any other constructor argument needs a default.
+Pass tracker kwargs by overriding `_event_data_kwargs()` / `_auto_conf_kwargs()` and build an extra store with `self._new_store()`. Keep `__init__` callable as `MyDetector(name=..., config=...)`. `CoreComponent.from_binary()` constructs the detector and then calls `load_binary()` on it.
 
 **2. Rebuild derived fields in `_sync_from_state()`, and mind the ordering rule:**
 
-Anything computed from the stores (a count vector, a window length) goes in a `_sync_from_state()` override. `TrackerDetector` calls it at the end of `__init__` (after a possible `auto_load`), after `import_state()`, on the detector `from_binary()` returns, and on every component after `aggregate_strategy()`. The first call runs inside `TrackerDetector.__init__`, so everything the override reads or writes must exist before `super().__init__()` returns — declare it as a class attribute (ECVC's `count_vecs`) or assign it before the `super().__init__()` call (EventSequence's windows).
+Anything computed from the stores (a count vector, a window length) goes in a `_sync_from_state()` override. `TrackerDetector` calls it at the end of `__init__` (after a possible `auto_load`), after `import_state()` or `load_binary()`, and on every component after `aggregate_strategy()`. The first call runs inside `TrackerDetector.__init__`, so declare the fields it uses as class attributes or initialize them before calling `super().__init__()`.
 
 **3. Write only your outputs in `set_configuration()` — never rebuild `self.config`:**
 

@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from detectmatelibrary import schemas
+from detectmatelibrary.common.core import CoreComponent
 from detectmatelibrary.detectors import (
     BigramFrequencyDetector,
     CharsetDetector,
@@ -87,13 +88,34 @@ class TestSyncFromState:
     def test_runs_on_the_detector_from_binary_returns(self) -> None:
         source = _Recorder()
         source.train(_event(1))
+
+        assert _Recorder.from_binary is CoreComponent.from_binary
         restored = source.from_binary(source.to_binary())
+
+        assert restored is not source
         assert restored.synced == 2
         assert restored.persistency.get_events_seen() == {1}
 
-    def test_from_binary_requires_a_tracker_snapshot(self) -> None:
+    def test_runs_after_loading_binary_into_existing_detector(self) -> None:
+        source = _Recorder()
+        source.train(_event(1))
+        target = _Recorder()
+        target.train(_event(2))
+
+        target.load_binary(source.to_binary())
+
+        assert target.synced == 2
+        assert target.persistency.get_events_seen() == {1}
+
+    def test_load_binary_keeps_state_when_snapshot_is_invalid(self) -> None:
+        target = _Recorder()
+        target.train(_event(1))
+
         with pytest.raises(PersistencyLoadError, match="ZIP archive"):
-            _Recorder().from_binary(b"invalid snapshot bytes")
+            target.load_binary(b"invalid snapshot bytes")
+
+        assert target.synced == 1
+        assert target.persistency.get_events_seen() == {1}
 
     def test_runs_on_every_component_after_aggregate(self) -> None:
         a = _Recorder()
