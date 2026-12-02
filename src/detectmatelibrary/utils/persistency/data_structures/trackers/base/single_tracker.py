@@ -1,6 +1,7 @@
 """Tracks whether a variable is converging to a constant value."""
 
-from typing import Any, Dict
+from copy import deepcopy
+from typing import Any, Dict, Self
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
 
@@ -33,8 +34,18 @@ class SingleTracker(ABC):
         compatible)."""
         ...
 
+    def copy(self) -> Self:
+        """Copy the stored state and rebuild the tracker around it."""
+        return self.from_state(deepcopy(self.to_state()))
+
+    def merged(self, other: "SingleTracker") -> Self:
+        """Return the combined tracker state for compatible trackers."""
+        raise ValueError(
+            f"Cannot merge incompatible tracker types {type(self).__name__} and {type(other).__name__}"
+        )
+
     @classmethod
     @abstractmethod
-    def from_state(cls, state: Dict[str, Any]) -> "SingleTracker":
+    def from_state(cls, state: Dict[str, Any]) -> Self:
         """Restore tracker from a state dict produced by to_state()."""
         ...

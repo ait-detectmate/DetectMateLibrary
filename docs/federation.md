@@ -6,17 +6,22 @@ This section explains how to use the federation setup. For a component to suppor
 def to_binary(self) -> bytes | None:
     """(Federation only) Serialize to bytes for federation operations."""
 
-def load_binary(self, binary: bytes) -> None:
-    """(Federation only) Deserialize from bytes and update instance for federation operations."""
+def from_binary(self, binary: bytes) -> object:
+    """Build a new component from the received state."""
 
 def aggregate_strategy(self, components: set["FedOperations"]) -> None:
     """(Federation only) Define how to aggregate a set of federated components."""
 
 def finalize_federation(self) -> None:
-    """(Federation only) Liberate memory from federation"""
+    """Finish the federation round."""
 ```
 
-The tracker detectors (subclasses of `base_detectors.TrackerDetector`: New Event, New Value, New Value Combo, Value Range, Charset, Event Sequence, SCVS and ECVC) implement all four in `TrackerDetector`, which is the reference implementation. Set `allow_fed: true` in their `params` to enable it.
+Tracker detectors inherit federation from `base_detectors.TrackerDetector`.
+They merge the event and variable trackers already in memory. Binary transfers
+use the ZIP snapshot format from `export_state()`. Receivers can also import
+older federation payloads supported by their installed Polars version.
+Tracker state is available for federation by default. Existing configurations
+can still include `allow_fed`. [Persistency](auxiliar/persistency.md#merging-tracker-state)
 
 The Bigram Frequency detector is also a tracker detector, but it disables the binary transfer: its `to_binary()` returns empty bytes. It therefore supports **Combine first** only, not **Stack later**.
 

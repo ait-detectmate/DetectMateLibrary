@@ -123,6 +123,19 @@ class TestBigramFrequencyDetectorInitialization:
 class TestBigramFrequencyDetectorTraining:
     """Test BigramFrequencyDetector training functionality."""
 
+    def test_aggregate_merges_frequency_counts_from_both_detectors(self):
+        target = BigramFrequencyDetector(name="CustomInit", config=config)
+        source = BigramFrequencyDetector(name="CustomInit", config=config)
+        target.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        source.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
+
+        target.aggregate_strategy({target, source})
+
+        tracker = target.persistency.get_event_data(1)["sad"]
+        assert tracker.unique_set == {"ab", "ac"}
+        assert tracker.extra_state["freq"]["a"] == {"b": 1, "c": 1}
+        assert tracker.extra_state["total_freq"]["a"] == 2
+
     def test_train_multiple_values(self):
         """Test training with multiple different values."""
         detector = BigramFrequencyDetector(config=config, name="MultipleDetector")

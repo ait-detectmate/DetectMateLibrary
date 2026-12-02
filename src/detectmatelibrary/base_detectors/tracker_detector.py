@@ -1,6 +1,8 @@
 from detectmatelibrary.common._core_op._fed_component import FedOperations
 from detectmatelibrary.common.detector import CoreDetector, CoreDetectorConfig
-from detectmatelibrary.base_detectors._persist import PersistConfig, load_state, save_state, start_saver
+from detectmatelibrary.base_detectors._persist import (
+    PersistConfig, load_federation_state, load_state, save_state, start_saver,
+)
 from detectmatelibrary.base_detectors._stability import StabilityAutoConfigParams, TimestampReader
 
 from detectmatelibrary.utils.data_buffer import BufferMode
@@ -14,8 +16,6 @@ from detectmatelibrary.schemas import ParserSchema
 from typing_extensions import Self, override
 from typing import Any, Dict, Optional, cast
 from pydantic import Field
-import polars as pl
-import io
 
 
 class TrackerDetectorConfig(CoreDetectorConfig):
@@ -29,9 +29,7 @@ class TrackerDetectorConfig(CoreDetectorConfig):
     )
     allow_fed: bool = Field(
         default=False,
-        description=(
-            "Builds the stores needed to take part in federation."
-        ),
+        description="Legacy field. Tracker state is available for federation by default.",
     )
 
 
@@ -62,9 +60,7 @@ class TrackerDetector(CoreDetector):
         self.config: TrackerDetectorConfig
         self.config_vars = stability_params
         self._timestamps = TimestampReader(self.name, stability_params, self._time_handler)
-        self.persistency = EventPersistency(
-            event_data_kwargs=self._event_data_kwargs(), do_slow_per=config.allow_fed
-        )
+        self.persistency = EventPersistency(event_data_kwargs=self._event_data_kwargs())
         self.auto_conf_persistency = self._new_store(self._auto_conf_kwargs(), classified=True)
         # may restore saved state (auto_load), so the sync comes after it
         self.saver: PersistencySaver | None = start_saver(self.name, config.persist, self.persistency)
@@ -100,7 +96,7 @@ class TrackerDetector(CoreDetector):
         """
         if classified:
             event_data_kwargs = self._with_classification_kwargs(event_data_kwargs)
-        return EventPersistency(event_data_kwargs=event_data_kwargs, do_slow_per=False)
+        return EventPersistency(event_data_kwargs=event_data_kwargs)
 
     def _ingest(
         self, input_: ParserSchema, variables: Dict[str, Any], event_id: Any
@@ -138,10 +134,9 @@ class TrackerDetector(CoreDetector):
 
         When path is None, returns the state as bytes (zip archive).
         When path is given, writes to that fsspec URI and returns None.
-        Holds the saver lock while saving, so a running PersistencySaver
-        cannot save at the same time.
+        The store lock protects state while taking the snapshot.
         """
-        return save_state(self.persistency, self.saver, path, storage_options)
+        return save_state(self.persistency, path, storage_options)
 
     @override
     def import_state(
@@ -150,9 +145,9 @@ class TrackerDetector(CoreDetector):
         """Restore the state of `persistency`, then `_sync_from_state`.
 
         path may be an fsspec URI string or bytes returned by
-        export_state(). Holds the saver lock while loading.
+        export_state(). Holds the store lock while loading.
         """
-        load_state(self.persistency, self.saver, path, storage_options)
+        load_state(self.persistency, path, storage_options)
         self._sync_from_state()
 
     @override
@@ -165,17 +160,14 @@ class TrackerDetector(CoreDetector):
 
     @override
     def to_binary(self) -> bytes:
-        return self.persistency.event_struct.get_data().serialize()  # type: ignore
+        return cast(bytes, save_state(self.persistency))
 
     @override
     def from_binary(self, binary: bytes) -> Self:
         """A new detector with this name and config, holding the state in
         `binary`."""
         other = type(self)(name=self.name, config=self.config)
-        other.persistency.event_struct.overwrite_slow(
-            pl.DataFrame.deserialize(io.BytesIO(binary))
-        )
-        other.persistency.combine(other.persistency)  # Fill fast persistency with slow
+        load_federation_state(other.persistency, binary)
         other._sync_from_state()
         return other
 
@@ -184,20 +176,10 @@ class TrackerDetector(CoreDetector):
         """Merge every component's store into this one, share the result, then
         `_sync_from_state` each component."""
         trackers = cast(set["TrackerDetector"], components)
-        for component in trackers:
-            if component is not self:
-                self.persistency.combine(component.persistency)
+        stores = {id(component.persistency): component.persistency for component in trackers}
+        for store in stores.values():
+            self.persistency.combine(store)
 
         for component in trackers | {self}:
             component.persistency = self.persistency
             component._sync_from_state()
-
-    @override
-    def finalize_federation(self) -> None:
-        """Delete the slow-persistency table when the store has one.
-
-        Stores are built with a slow table only when `allow_fed` was set at
-        construction.
-        """
-        if self.persistency.event_struct.do_slow:
-            self.persistency.event_struct.slow_persistency.clean()

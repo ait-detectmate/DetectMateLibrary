@@ -1,4 +1,5 @@
-from typing import Any, Callable, Dict
+from copy import copy
+from typing import Any, Callable, Dict, Self
 
 from detectmatelibrary.utils.preview_helpers import format_dict_repr
 
@@ -23,6 +24,15 @@ class MultiTracker:
     def get_trackers(self) -> Dict[str, SingleTracker]:
         """Get the current feature trackers."""
         return self.single_trackers
+
+    def merged(self, other: "MultiTracker") -> Self:
+        """Merge the feature branches, copying any state from the source."""
+        result = copy(self)
+        result.single_trackers = self.single_trackers.copy()
+        for name, incoming in other.single_trackers.items():
+            current = self.single_trackers.get(name)
+            result.single_trackers[name] = incoming.copy() if current is None else current.merged(incoming)
+        return result
 
     def classify(self) -> Dict[str, Classification]:
         """Classify all tracked features."""

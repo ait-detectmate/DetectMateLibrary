@@ -68,7 +68,7 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     | `connector_name` | string, null | None | shared | Add a connector to the output schema. |
     | `connector_url` | string, null | None | shared | Set up the URL of the connector for the output schema. |
     | `parser` | string, null | None | shared | Name of the parser used. |
-    | `allow_fed` | boolean | False | shared | Builds the stores needed to take part in federation. |
+    | `allow_fed` | boolean | False | shared | Legacy field. Tracker state is available for federation by default. |
 
 ??? note "auto_config_params (read only while auto_config is true)"
 

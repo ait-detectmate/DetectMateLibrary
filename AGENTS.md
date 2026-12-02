@@ -216,7 +216,7 @@ Generate code following this criteria:
 - Write explainable code that self explain by itself with only the need of minimal comments.
 - Classes should not be super classes, divide classes by topics everytime you can.
 - Classes should fit in the screen (around 50 lines), big methods should be split from there.
-- Functions outsite functions should not be bigger than 30 lines.
+- Functions outsite classes should not be bigger than 30 lines.
 
 Steps to follow, everytime you move to a new step let the user know:
 - 1) Divide the task in different subtaks, notify me of the subtask and add them in a list.

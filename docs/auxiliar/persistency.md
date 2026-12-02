@@ -68,7 +68,7 @@ ep.ingest_event(
     named_variables={"AccountName": "alice", "LogonType": "3"},
 )
 
-tracker = ep.get_event_data("4624")  # or ep["4624"]
+trackers = ep.get_event_data("4624")
 ```
 
 That snippet covers the whole in-memory API: pick a backend class, ingest
@@ -82,6 +82,7 @@ events, query state.
 
 | Parameter | Description |
 |---|---|
+| `do_slow_per` | Legacy argument accepted for compatibility. |
 | `variable_blacklist` | Variable names to skip when ingesting. Defaults to `["Content"]`. |
 | `event_data_kwargs` | Extra kwargs forwarded to each backend instance. |
 
@@ -90,13 +91,27 @@ Common methods:
 ```python title="Quick start"
 ep.ingest_event(event_id, event_template, variables=..., named_variables=...)
 
-ep.get_event_data(event_id)        # backend for a single event
+ep.get_event_data(event_id)        # variable trackers for one event
 ep.get_events_data()               # dict[event_id -> backend]
 ep.get_event_template(event_id)
 ep.get_event_templates()
 ep.get_events_seen()               # all event IDs ever ingested
-ep[event_id]                       # alias for get_event_data
+ep[event_id]                       # event tracker for one event
+ep.combine(other_ep)               # merge other_ep into ep
 ```
+
+### Merging tracker state
+
+`target.combine(source)` updates and returns `target`. It copies branches found
+only in `source` and merges matching trackers by event ID and variable name.
+It also combines the observed event IDs, including events with no variables.
+When both stores have a template for an event, the source template wins.
+
+Matching trackers combine their known values, using the outer extrema for value
+ranges and adding counts for bigram frequency tables. Change histories and
+timestamps are appended in merge order. Each history keeps the changes recorded
+within its original stream. Merging state leaves the ingest counter at its
+current value.
 
 ### Available backends
 
@@ -171,12 +186,12 @@ persistency.load(ep, "./snapshots/trained-state")
 persistency.load(ep, data)
 ```
 
-`save` writes the same format as `PersistencySaver` and resets
-`ep._events_since_save`. When called without a path it returns the state as a
-zip archive in memory. `load` accepts either a path string or the bytes
-returned by `save`; it raises `PersistencyLoadError` if no state exists at the
-path, restores `event_data_class` and `event_data_kwargs` from metadata, and
-clears any existing state in `ep` before loading.
+`save` writes the same format as `PersistencySaver`. A call without a path
+returns the state as a ZIP archive in memory. `load` accepts either a path
+string or the bytes returned by `save`. It restores the event trackers and
+their saved settings, keeps runtime options such as the variable converter,
+and replaces the existing state in `ep` after the snapshot loads. A missing
+snapshot raises `PersistencyLoadError`.
 
 Both functions are **not thread-safe** when called concurrently with a running
 `PersistencySaver` on the same `ep`. Use the detector-level wrappers below
@@ -202,9 +217,8 @@ detector.import_state("./snapshots/my-detector")
 detector.import_state(data)
 ```
 
-Both methods are thread-safe: they hold the saver lock while a
-`PersistencySaver` is running. Only tracker detectors have state; on any other
-component `export_state()` returns `None` and `import_state()` does nothing.
+Both methods hold the event store's lock while accessing state. Tracker
+detectors provide these state operations through `TrackerDetector`.
 
 ### Storage backends (fsspec)
 

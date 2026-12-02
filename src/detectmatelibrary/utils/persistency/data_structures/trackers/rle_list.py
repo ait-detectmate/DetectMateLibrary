@@ -27,6 +27,15 @@ class RLEList(Generic[T]):
         self._len += 1
 
     def extend(self, xs: Iterable[T]) -> None:
+        if isinstance(xs, RLEList):
+            runs = xs.runs()
+            if self._runs and runs and self._runs[-1][0] == runs[0][0]:
+                value, count = runs[0]
+                runs[0] = (value, self._runs.pop()[1] + count)
+            self._runs.extend(runs)
+            self._len += len(xs)
+            return
+
         for x in xs:
             self.append(x)
 

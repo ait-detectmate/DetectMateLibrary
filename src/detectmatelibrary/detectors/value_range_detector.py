@@ -58,6 +58,13 @@ class ValueRangeDetector(VariableDetector):
             tracker.change_series.append(True)
             tracker.unique_set = {value}
 
+    @staticmethod
+    def merge_tracker_state(tracker: SingleStabilityTracker, other: SingleStabilityTracker) -> None:
+        """Keep the extrema across both learned ranges."""
+        values = tracker.unique_set | other.unique_set
+        if values:
+            tracker.unique_set = {min(values), max(values)}
+
     def _event_data_kwargs(self) -> Optional[Dict[str, Any]]:
         return self._stability_kwargs()
 

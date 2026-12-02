@@ -988,8 +988,7 @@ class TestNewValueComboDetectorAllCombos:
         assert not detector.detect(self._record(["b", "y"]), output)
         assert not detector.detect(self._record(["new"]), output)
 
-    def test_every_combo_survives_federation(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)  # the federation table is written under the cwd
+    def test_every_combo_survives_federation(self):
         detector = self._two_combos(allow_fed=True)
         detector.train(self._record(["a", "x"], {"level": "INFO"}))
         detector.train(self._record(["b", "y"], {"level": "ERROR"}))
@@ -999,9 +998,10 @@ class TestNewValueComboDetectorAllCombos:
         trackers = received.persistency.get_events_data()[1].get_data()
         assert trackers[("var_0", "var_1")].unique_set == {("a", "x"), ("b", "y")}
         assert trackers[("var_0", "level")].unique_set == {("a", "INFO"), ("b", "ERROR")}
-        assert received.detect(
-            self._record(["a", "x"], {"level": "ERROR"}), sc.DetectorSchema()
-        )
+        new_combo = self._record(["a", "x"], {"level": "ERROR"})
+        assert received.detect(new_combo, sc.DetectorSchema())
+        received.train(new_combo)
+        assert not received.detect(new_combo, sc.DetectorSchema())
 
     @staticmethod
     def _configured(header_order):

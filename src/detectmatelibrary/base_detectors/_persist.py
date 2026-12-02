@@ -6,10 +6,15 @@ from detectmatelibrary.utils.persistency.persistency_saver import (
     save,
 )
 
-from contextlib import nullcontext
-from typing import Any, ContextManager
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
+import ast
+import io
+import json
 import os
+import zipfile
+
+import polars as pl
 
 
 class PersistConfig(BaseModel):
@@ -54,30 +59,46 @@ def start_saver(
     return saver
 
 
-def _guard(saver: PersistencySaver | None) -> ContextManager[Any]:
-    """The saver's lock, so state I/O never overlaps a background save."""
-    return saver.locked() if saver is not None else nullcontext()
-
-
 def save_state(
     event_persistency: EventPersistency,
-    saver: PersistencySaver | None,
     path: str | None = None,
     storage_options: dict[str, Any] | None = None,
 ) -> bytes | None:
     """Save `event_persistency` to an fsspec URI, or return it as bytes when
     path is None."""
-    with _guard(saver):
+    with event_persistency._lock:
         return save(event_persistency, path, storage_options)
 
 
 def load_state(
     event_persistency: EventPersistency,
-    saver: PersistencySaver | None,
     path: str | bytes,
     storage_options: dict[str, Any] | None = None,
 ) -> None:
     """Restore `event_persistency` from an fsspec URI or from bytes returned by
     `save_state`."""
-    with _guard(saver):
+    with event_persistency._lock:
         load(event_persistency, path, storage_options)
+
+
+def load_federation_state(event_persistency: EventPersistency, binary: bytes) -> None:
+    """Load a tracker snapshot or convert an older federation payload."""
+    if zipfile.is_zipfile(io.BytesIO(binary)):
+        load_state(event_persistency, binary)
+        return
+
+    frame = pl.DataFrame.deserialize(io.BytesIO(binary))
+    with event_persistency._lock:
+        state = EventPersistency(
+            variable_blacklist=event_persistency.variable_blacklist,
+            event_data_kwargs=event_persistency.event_struct.data_kwargs,
+        )
+        for row in frame.iter_rows(named=True):
+            state.ingest_event(
+                event_id=row["EventIDs"],
+                event_template=row["Templates"],
+                named_variables=json.loads(ast.literal_eval(row["Vars"])),
+                timestamp=row["Timestamps"],
+            )
+        event_persistency.event_struct = state.event_struct
+        event_persistency.events_seen = state.events_seen

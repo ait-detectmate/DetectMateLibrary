@@ -214,7 +214,7 @@ The detectors that keep their model in persistency stores ([New Event](detectors
 
     | Field | Type | Default | Description |
     |---|---|---|---|
-    | `allow_fed` | boolean | False | Builds the stores needed to take part in federation. |
+    | `allow_fed` | boolean | False | Legacy field. Tracker state is available for federation by default. |
 <!-- End tracker_arguments -->
 
 ### Per-variable model detectors

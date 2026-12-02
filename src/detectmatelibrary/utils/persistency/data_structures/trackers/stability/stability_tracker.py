@@ -1,8 +1,9 @@
 """Tracks whether a variable is converging to a constant value."""
 
 import importlib
+from copy import deepcopy
 from functools import partial
-from typing import Any, Callable, Dict, List, Literal, Set
+from typing import Any, Callable, Dict, List, Literal, Self, Set
 from detectmatelibrary.utils.preview_helpers import list_preview_str
 from detectmatelibrary.utils.persistency.data_structures.trackers.rle_list import RLEList
 from ..base import SingleTracker, MultiTracker, EventTracker, Classification
@@ -124,6 +125,9 @@ class SingleStabilityTracker(SingleTracker):
         # persisted -- it is derived from change_series on every classify().
         self._stability_note: str = ""
         self._value_fn: Callable[[Any], None] = self._default_add_value
+        self._merge_tracker_state: Callable[
+            [SingleStabilityTracker, SingleStabilityTracker], None
+        ] | None = None
         if add_value_fn != "default":
             detector_cls = getattr(importlib.import_module("detectmatelibrary.detectors"), add_value_fn)
             if detector_config is not None:
@@ -131,6 +135,7 @@ class SingleStabilityTracker(SingleTracker):
             else:
                 detector = detector_cls()
             self._value_fn = partial(detector.add_value, self)
+            self._merge_tracker_state = getattr(detector, "merge_tracker_state", None)
 
     @property
     def classification(self) -> ClassificationMethods:
@@ -250,6 +255,28 @@ class SingleStabilityTracker(SingleTracker):
             return self.timestamps
         return None
 
+    def merged(self, other: SingleTracker) -> Self:
+        """Merge model state and append the source's recorded observations."""
+        if not isinstance(other, SingleStabilityTracker):
+            return super().merged(other)
+        if self.add_value_fn != other.add_value_fn:
+            raise ValueError(
+                f"Cannot merge incompatible value handlers {self.add_value_fn!r} and {other.add_value_fn!r}"
+            )
+
+        result = self.copy()
+        if result._merge_tracker_state is None:
+            result.unique_set.update(other.unique_set)
+        else:
+            result._merge_tracker_state(result, other)
+        result.change_series.extend(other.change_series)
+        result.timestamps.extend(other.timestamps)
+        result.extra_state.update({
+            key: deepcopy(value) for key, value in other.extra_state.items()
+            if key not in result.extra_state
+        })
+        return result
+
     def to_state(self) -> Dict[str, Any]:
         """Serialize tracker state to a plain dict (must be msgpack-
         compatible)."""
@@ -267,7 +294,7 @@ class SingleStabilityTracker(SingleTracker):
         }
 
     @classmethod
-    def from_state(cls, state: Dict[str, Any]) -> "SingleStabilityTracker":
+    def from_state(cls, state: Dict[str, Any]) -> Self:
         """Restore tracker from a state dict produced by to_state().
 
         Every optional key is read with .get(): a snapshot old enough to still

@@ -710,8 +710,7 @@ class TestEventSequenceDetectorFederation:
     """Federated state is restored after construction, so it has to adopt the
     persisted length like import_state does."""
 
-    def test_from_binary_adopts_persisted_sequence_length(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)  # the slow store writes .temp/ CSVs here
+    def test_from_binary_adopts_persisted_sequence_length(self):
         trained = _trained_fed_detector()
 
         restored = _fed_detector(4).from_binary(trained.to_binary())
@@ -720,8 +719,7 @@ class TestEventSequenceDetectorFederation:
         assert restored.get_known_sequences() == _CYCLE_3_GRAMS
         assert restored._detect_window.maxlen == 3
 
-    def test_aggregate_adopts_persisted_sequence_length(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
+    def test_aggregate_adopts_persisted_sequence_length(self):
         trained = _trained_fed_detector()
         receiver = _fed_detector(4)
 
@@ -730,15 +728,6 @@ class TestEventSequenceDetectorFederation:
         assert receiver.config.fixed_window_size == 3
         assert receiver.get_known_sequences() == _CYCLE_3_GRAMS
         assert receiver._detect_window.maxlen == 3
-
-    def test_finalize_federation_removes_the_slow_table(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        detector = _trained_fed_detector()
-        assert (tmp_path / ".temp").exists()
-
-        detector.finalize_federation()
-
-        assert not (tmp_path / ".temp").exists()
 
 
 class TestEventSequenceDetectorConfigValidation:

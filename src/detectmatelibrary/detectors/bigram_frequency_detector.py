@@ -115,6 +115,19 @@ class BigramFrequencyDetector(VariableDetector):
         tracker.unique_set.add(value)
         tracker.change_series.append(change)
 
+    @staticmethod
+    def merge_tracker_state(tracker: SingleStabilityTracker, other: SingleStabilityTracker) -> None:
+        """Add the frequency tables already learned by each detector."""
+        tracker.unique_set.update(other.unique_set)
+        for first, counts in other.extra_state.get("freq", {}).items():
+            row = tracker.extra_state.setdefault("freq", {}).setdefault(first, {})
+            for second, count in counts.items():
+                row[second] = row.get(second, 0) + count
+
+        for first, count in other.extra_state.get("total_freq", {}).items():
+            totals = tracker.extra_state.setdefault("total_freq", {})
+            totals[first] = totals.get(first, 0) + count
+
     def _event_data_kwargs(self) -> Optional[Dict[str, Any]]:
         return self._stability_kwargs()
 

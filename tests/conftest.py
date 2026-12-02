@@ -1,4 +1,3 @@
-from detectmatelibrary.utils.persistency.slow_persistency import clean_generated_path
 import pytest
 
 
@@ -42,7 +41,3 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.skip(reason="Skipped: requires --run-ignored-mongo flag"))
         if "ignored_redis" in item.keywords and not config.getoption("--run-ignored-redis"):
             item.add_marker(pytest.mark.skip(reason="Skipped: requires --run-ignored-redis flag"))
-
-
-def pytest_sessionfinish(session, exitstatus):
-    clean_generated_path()
