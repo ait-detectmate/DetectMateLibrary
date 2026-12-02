@@ -180,8 +180,8 @@ class TestNewEventDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector1 = NewEventDetector(config=NewEventDetectorConfig(allow_fed=True))
-        detector2 = NewEventDetector(config=NewEventDetectorConfig(allow_fed=True))
+        detector1 = NewEventDetector()
+        detector2 = NewEventDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
         for log in logs[:TRAIN_UNTIL]:
@@ -213,7 +213,7 @@ class TestNewEventDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalie_binary(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector1 = NewEventDetector(config=NewEventDetectorConfig(allow_fed=True))
+        detector1 = NewEventDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
         for log in logs[:TRAIN_UNTIL]:
@@ -224,7 +224,7 @@ class TestNewEventDetectorEndToEnd:
         for log in logs[:TRAIN_UNTIL]:
             detector1.train(log)
 
-        detector2 = NewEventDetector(config=NewEventDetectorConfig(allow_fed=True))
+        detector2 = NewEventDetector()
         detector2 = detector2.from_binary(detector1.to_binary())
 
         detected_ids: set[str] = set()

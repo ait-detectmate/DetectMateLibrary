@@ -91,9 +91,13 @@ class TestSyncFromState:
         assert restored.synced == 2
         assert restored.persistency.get_events_seen() == {1}
 
+    def test_from_binary_requires_a_tracker_snapshot(self) -> None:
+        with pytest.raises(PersistencyLoadError, match="ZIP archive"):
+            _Recorder().from_binary(b"invalid snapshot bytes")
+
     def test_runs_on_every_component_after_aggregate(self) -> None:
-        a = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
-        b = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
+        a = _Recorder()
+        b = _Recorder()
         a.train(_event(1))
         b.train(_event(2))
         a + b
@@ -144,7 +148,7 @@ class TestFederationStorage:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.chdir(tmp_path)
-        det = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
+        det = _Recorder()
         det.train(_event(1))
         receiver = _Recorder()
         receiver.stack(det.to_binary())

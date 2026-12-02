@@ -84,7 +84,6 @@ PIPELINE_CONFIG = {
             "method_type": "scvs_detector",
             "window_size": 10,
             "data_use_training": TRAIN_UNTIL,
-            "allow_fed": True,
         }
     }
 }
@@ -143,7 +142,7 @@ def _window(event_ids):
 
 
 def _fed_detector(window_size):
-    return SCVSDetector(config=SCVSDetectorConfig(window_size=window_size, allow_fed=True))
+    return SCVSDetector(config=SCVSDetectorConfig(window_size=window_size))
 
 
 class TestSCVSDetectorRestoredState:

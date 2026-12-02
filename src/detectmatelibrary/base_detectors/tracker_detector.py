@@ -1,8 +1,6 @@
 from detectmatelibrary.common._core_op._fed_component import FedOperations
 from detectmatelibrary.common.detector import CoreDetector, CoreDetectorConfig
-from detectmatelibrary.base_detectors._persist import (
-    PersistConfig, load_federation_state, load_state, save_state, start_saver,
-)
+from detectmatelibrary.base_detectors._persist import PersistConfig, load_state, save_state, start_saver
 from detectmatelibrary.base_detectors._stability import StabilityAutoConfigParams, TimestampReader
 
 from detectmatelibrary.utils.data_buffer import BufferMode
@@ -26,10 +24,6 @@ class TrackerDetectorConfig(CoreDetectorConfig):
             "Periodic state saving (path, interval_seconds, events_until_save, auto_load, "
             "storage_options). None disables it. See Saving state (persist) on the Detectors page."
         ),
-    )
-    allow_fed: bool = Field(
-        default=False,
-        description="Legacy field. Tracker state is available for federation by default.",
     )
 
 
@@ -167,8 +161,7 @@ class TrackerDetector(CoreDetector):
         """A new detector with this name and config, holding the state in
         `binary`."""
         other = type(self)(name=self.name, config=self.config)
-        load_federation_state(other.persistency, binary)
-        other._sync_from_state()
+        other.import_state(binary)
         return other
 
     @override

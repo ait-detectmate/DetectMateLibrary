@@ -17,6 +17,9 @@ from detectmatelibrary.utils.persistency.data_structures.trackers import (
     EventTracker,
     EventStabilityTracker,
 )
+from detectmatelibrary.utils.persistency.data_structures.trackers.stability.stability_tracker import (
+    restore_tracker_options,
+)
 from detectmatelibrary.utils.persistency.event_persistency import EventPersistency
 from detectmatelibrary.tools.logging import logger
 
@@ -138,10 +141,10 @@ def _load(ep: EventPersistency, fs: Any, root: str) -> None:
             metadata = json.load(f)
 
         # Retain runtime options such as the detector's variable converter.
-        data_kwargs = {
+        data_kwargs = restore_tracker_options({
             **ep.event_struct.data_kwargs,
             **metadata.get("event_data_kwargs", {}),
-        }
+        })
         events_seen = set(metadata["events_seen"])
         ep.event_struct = _load_event_struct(fs, root, metadata, data_kwargs)
         ep.events_seen = events_seen
@@ -163,8 +166,11 @@ def _save_to_bytes(ep: EventPersistency) -> bytes:
 
 def _load_from_bytes(ep: EventPersistency, data: bytes) -> None:
     """Restore EP state from a zip archive in memory."""
-    with closing(fsspec.filesystem("zip", fo=io.BytesIO(data), skip_instance_cache=True)) as fs:
-        _load(ep, fs, "")
+    try:
+        with closing(fsspec.filesystem("zip", fo=io.BytesIO(data), skip_instance_cache=True)) as fs:
+            _load(ep, fs, "")
+    except zipfile.BadZipFile as exc:
+        raise PersistencyLoadError("Persisted state must be a ZIP archive") from exc
 
 
 @dataclass

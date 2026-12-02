@@ -9,12 +9,10 @@ class EventPersistency(EventPersistencyBase):
 
     def __init__(
         self,
-        do_slow_per: bool = False,
-        variable_blacklist: Optional[List[str | int]] = ["Content"],
         *,
+        variable_blacklist: Optional[List[str | int]] = ["Content"],
         event_data_kwargs: Optional[dict[str, Any]] = None,
     ):
-        del do_slow_per  # Accepted for callers using the original constructor.
         super().__init__(
             variable_blacklist=variable_blacklist,
             event_data_kwargs=event_data_kwargs

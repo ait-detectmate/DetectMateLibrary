@@ -11,6 +11,34 @@ from .stability_classifier import StabilityClassifier
 from .classification_methods import ClassificationMethods
 
 
+def restore_tracker_options(options: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep archived detector parameters supported by the current config."""
+    method_id = options.get("add_value_fn", "default")
+    config = options.get("detector_config")
+    if method_id == "default" or not isinstance(config, dict):
+        return options
+
+    detectors = importlib.import_module("detectmatelibrary.detectors")
+    config_type = getattr(detectors, f"{method_id}Config", None)
+    fields = getattr(config_type, "model_fields", None)
+    entries = config.get("detectors", {})
+    entry = entries.get(method_id, {})
+    params = entry.get("params", {})
+    if fields is None or not isinstance(params, dict):
+        return options
+    entry_fields = fields.keys() | {"params", "global"}
+    if entry.keys() <= entry_fields and params.keys() <= fields.keys():
+        return options
+
+    current = {name: value for name, value in entry.items() if name in entry_fields}
+    if "params" in current:
+        current["params"] = {name: value for name, value in params.items() if name in fields}
+    return {
+        **options,
+        "detector_config": {**config, "detectors": {**entries, method_id: current}},
+    }
+
+
 def _strip_persist(detector_config: Any, method_id: str) -> Any:
     """Return a copy of a serialized detector_config with its persist section
     removed.
@@ -306,6 +334,7 @@ class SingleStabilityTracker(SingleTracker):
         `segment_thresholds` at top level; _classification_from_state
         translates both.
         """
+        state = restore_tracker_options(state)
         classification = _classification_from_state(state)
         tracker = cls(
             min_samples=state["min_samples"],

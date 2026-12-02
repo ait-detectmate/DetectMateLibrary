@@ -82,7 +82,6 @@ events, query state.
 
 | Parameter | Description |
 |---|---|
-| `do_slow_per` | Legacy argument accepted for compatibility. |
 | `variable_blacklist` | Variable names to skip when ingesting. Defaults to `["Content"]`. |
 | `event_data_kwargs` | Extra kwargs forwarded to each backend instance. |
 
@@ -191,7 +190,7 @@ returns the state as a ZIP archive in memory. `load` accepts either a path
 string or the bytes returned by `save`. It restores the event trackers and
 their saved settings, keeps runtime options such as the variable converter,
 and replaces the existing state in `ep` after the snapshot loads. A missing
-snapshot raises `PersistencyLoadError`.
+snapshot or invalid ZIP archive raises `PersistencyLoadError`.
 
 Both functions are **not thread-safe** when called concurrently with a running
 `PersistencySaver` on the same `ep`. Use the detector-level wrappers below

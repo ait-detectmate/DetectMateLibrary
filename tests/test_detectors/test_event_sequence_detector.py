@@ -235,15 +235,11 @@ class TestEventSequenceDetectorEndToEnd:
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
         detector1 = EventSequenceDetector(
-            config=EventSequenceDetectorConfig(
-                auto_config=False, fixed_window_size=3, allow_fed=True
-            ),
+            config=EventSequenceDetectorConfig(auto_config=False, fixed_window_size=3),
             name="EventSequenceDetector",
         )
         detector2 = EventSequenceDetector(
-            config=EventSequenceDetectorConfig(
-                auto_config=False, fixed_window_size=3, allow_fed=True
-            ),
+            config=EventSequenceDetectorConfig(auto_config=False, fixed_window_size=3),
             name="EventSequenceDetector",
         )
 
@@ -276,15 +272,11 @@ class TestEventSequenceDetectorEndToEnd:
     def test_audit_log_anomalie_binary(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
         detector1 = EventSequenceDetector(
-            config=EventSequenceDetectorConfig(
-                auto_config=False, fixed_window_size=3, allow_fed=True
-            ),
+            config=EventSequenceDetectorConfig(auto_config=False, fixed_window_size=3),
             name="EventSequenceDetector",
         )
         detector2 = EventSequenceDetector(
-            config=EventSequenceDetectorConfig(
-                auto_config=False, fixed_window_size=3, allow_fed=True
-            ),
+            config=EventSequenceDetectorConfig(auto_config=False, fixed_window_size=3),
             name="EventSequenceDetector",
         )
 
@@ -693,9 +685,7 @@ class TestEventSequenceDetectorPersist:
 
 def _fed_detector(fixed_window_size):
     return EventSequenceDetector(
-        config=EventSequenceDetectorConfig(
-            auto_config=False, fixed_window_size=fixed_window_size, allow_fed=True
-        )
+        config=EventSequenceDetectorConfig(auto_config=False, fixed_window_size=fixed_window_size)
     )
 
 

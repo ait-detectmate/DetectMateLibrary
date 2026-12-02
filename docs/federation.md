@@ -18,10 +18,7 @@ def finalize_federation(self) -> None:
 
 Tracker detectors inherit federation from `base_detectors.TrackerDetector`.
 They merge the event and variable trackers already in memory. Binary transfers
-use the ZIP snapshot format from `export_state()`. Receivers can also import
-older federation payloads supported by their installed Polars version.
-Tracker state is available for federation by default. Existing configurations
-can still include `allow_fed`. [Persistency](auxiliar/persistency.md#merging-tracker-state)
+use the ZIP snapshot format from `export_state()`. [Persistency](auxiliar/persistency.md#merging-tracker-state)
 
 The Bigram Frequency detector is also a tracker detector, but it disables the binary transfer: its `to_binary()` returns empty bytes. It therefore supports **Combine first** only, not **Stack later**.
 

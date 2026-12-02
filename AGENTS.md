@@ -1,6 +1,41 @@
 # AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance when working with code in this repository.
+
+## Code Quality
+
+Generate code following this criteria:
+- Go one topic at the time, create the test first and the do the code.
+- Write explainable code that self explain by itself with only the need of minimal comments.
+- Classes should not be super classes, divide classes by topics everytime you can.
+- Classes should fit in the screen (around 50 lines), big methods should be split from there.
+- Functions outsite classes should not be bigger than 30 lines.
+
+Generate test criteria:
+- Unit test must be separated by concept and the names of the test must describe the test topic.
+- When the task is finish check wiht test coverage to make sure we are in an aceptable level (>90 %).
+- Redundant tests must be delete it:
+      * if something was already in a parent class and the code was not modify in the child it should not be tested again.
+      * if something is tested in the child but it belongs to the parent class, the test should be move to the parent class.
+- Avoid creating slow tests as much as possible.
+
+Steps to follow, everytime you move to a new step let the user know:
+- 1) Divide the task in different subtaks, notify me of the subtask and add them in a list.
+- 2) Generate the unit test of the subtaks, follow test criteria.
+- 3) Generate the code for the subtask following the code criteria.
+- 4) Go to 1) to do the same  for the next subtask
+- 5) When all subtasks finish, refactor code to make it more cleaner and compact.
+- 6) Remove redundant unitests that where create in the task.
+- 7) Check the documentation and update it.
+- 8) Let the user know improvement suggestions when you finish doint all the tasks.
+
+Pre-commit hooks enforce:
+- **mypy** strict mode
+- **flake8** linting, **autopep8** formatting (max line 110)
+- **bandit** security checks, **vulture** dead-code detection (70% threshold)
+- **docformatter** docstring style
+
+Python 3.12 is required (see `.python-version`).
 
 ## Project Overview
 
@@ -208,32 +243,6 @@ def set_configuration(self) -> None:
 (`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection.)
 
 Every other field — `persist`, `auto_config_params`, any detector-specific param — is operator input and is left untouched by construction, since nothing here reassigns `self.config`. Rebuilding the config wholesale is what used to drop `persist` (and everything else) silently.
-
-## Code Quality
-
-Generate code following this criteria:
-- Go one topic at the time, create the test first and the do the code.
-- Write explainable code that self explain by itself with only the need of minimal comments.
-- Classes should not be super classes, divide classes by topics everytime you can.
-- Classes should fit in the screen (around 50 lines), big methods should be split from there.
-- Functions outsite classes should not be bigger than 30 lines.
-
-Steps to follow, everytime you move to a new step let the user know:
-- 1) Divide the task in different subtaks, notify me of the subtask and add them in a list.
-- 2) Generate the unit test of the subtaks
-- 3) Generate the code for the subtask following the code criteria.
-- 4) Go to 1) to do the same  for the next subtask
-- 5) When all subtasks finish, refactor code to make it more cleaner and compact.
-- 6) Remove redundant unitests that where create in the task.
-- 7) Check the documentation and update it.
-
-Pre-commit hooks enforce:
-- **mypy** strict mode
-- **flake8** linting, **autopep8** formatting (max line 110)
-- **bandit** security checks, **vulture** dead-code detection (70% threshold)
-- **docformatter** docstring style
-
-Python 3.12 is required (see `.python-version`).
 
 
 # Git

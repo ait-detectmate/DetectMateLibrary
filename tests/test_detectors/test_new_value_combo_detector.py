@@ -592,8 +592,8 @@ class TestNewValueComboDetectorEndToEndWithRealData:
     @pytest.mark.ignored
     def test_audit_log_anomalies_to_binary(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector = NewValueComboDetector(config=NewValueComboDetectorConfig(allow_fed=True))
-        detector2 = NewValueComboDetector(config=NewValueComboDetectorConfig(allow_fed=True))
+        detector = NewValueComboDetector()
+        detector2 = NewValueComboDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
 
@@ -619,8 +619,8 @@ class TestNewValueComboDetectorEndToEndWithRealData:
     @pytest.mark.ignored
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector1 = NewValueComboDetector(config=NewValueComboDetectorConfig(allow_fed=True))
-        detector2 = NewValueComboDetector(config=NewValueComboDetectorConfig(allow_fed=True))
+        detector1 = NewValueComboDetector()
+        detector2 = NewValueComboDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
         for log in logs[:TRAIN_UNTIL]:
@@ -926,13 +926,12 @@ class TestNewValueComboDetectorAllCombos:
         })
 
     @staticmethod
-    def _two_combos(allow_fed=False):
+    def _two_combos():
         return NewValueComboDetector(name="TwoCombos", config={
             "detectors": {
                 "TwoCombos": {
                     "method_type": "new_value_combo_detector",
                     "auto_config": False,
-                    "params": {"allow_fed": allow_fed},
                     "events": {
                         1: {
                             "first": {
@@ -989,11 +988,11 @@ class TestNewValueComboDetectorAllCombos:
         assert not detector.detect(self._record(["new"]), output)
 
     def test_every_combo_survives_federation(self):
-        detector = self._two_combos(allow_fed=True)
+        detector = self._two_combos()
         detector.train(self._record(["a", "x"], {"level": "INFO"}))
         detector.train(self._record(["b", "y"], {"level": "ERROR"}))
 
-        received = self._two_combos(allow_fed=True).from_binary(detector.to_binary())
+        received = self._two_combos().from_binary(detector.to_binary())
 
         trackers = received.persistency.get_events_data()[1].get_data()
         assert trackers[("var_0", "var_1")].unique_set == {("a", "x"), ("b", "y")}

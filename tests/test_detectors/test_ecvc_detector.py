@@ -273,7 +273,6 @@ PIPELINE_CONFIG = {
         "ECVCDetector_fed": {
             "method_type": "ecvc_detector_detector",
             "window_size": 10,
-            "allow_fed": True,
             "seed": 0,
             "validation_per": 0.,
             "threshold_method": "mean",
@@ -341,7 +340,7 @@ def _window(event_ids):
 
 
 def _fed_detector(window_size):
-    return ECVCDetector(config=ECVCDetectorConfig(window_size=window_size, allow_fed=True))
+    return ECVCDetector(config=ECVCDetectorConfig(window_size=window_size))
 
 
 class TestECVCDetectorRestoredState:

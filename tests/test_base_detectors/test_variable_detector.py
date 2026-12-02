@@ -3,7 +3,6 @@ from detectmatelibrary.base_detectors import VariableDetector
 from detectmatelibrary.utils.persistency import EventPersistency
 import detectmatelibrary.schemas as sc
 
-import polars as pl
 import pytest
 
 
@@ -12,9 +11,6 @@ CONFIG = {
         "detector": {
             "method_type": "variable_detector",
             "auto_config": False,
-            "params": {
-                "allow_fed": True,
-            },
             "events": {
                 1: {
                     "i": {
@@ -111,15 +107,3 @@ class TestFederation:
         tracker = detector1.persistency.get_event_data(1)["user"]
         assert tracker.unique_set == {"A", "B", "C"}
         assert len(tracker.change_series) == 3
-
-    def test_restores_legacy_federation_bytes(self):
-        binary = pl.DataFrame({
-            "EventIDs": [1, 1, 2],
-            "Templates": ["test", "test", "no variables"],
-            "Timestamps": [None, None, None],
-            "Vars": [repr(b'{"user": "A"}'), repr(b'{"user": "B"}'), repr(b"{}")],
-        }).serialize()
-        detector = VariableDetector(name="detector", config=CONFIG).from_binary(binary)
-
-        assert detector.persistency.get_events_seen() == {1, 2}
-        assert detector.persistency.get_event_data(1)["user"].unique_set == {"A", "B"}

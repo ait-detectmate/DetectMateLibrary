@@ -294,16 +294,10 @@ class TestBigramFrequencyDetectorEndToEnd:
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
         detector1 = BigramFrequencyDetector(
-            config=BigramFrequencyDetectorConfig(
-                skip_repetitions=False,
-                allow_fed=True,
-            )
+            config=BigramFrequencyDetectorConfig(skip_repetitions=False)
         )
         detector2 = BigramFrequencyDetector(
-            config=BigramFrequencyDetectorConfig(
-                skip_repetitions=False,
-                allow_fed=True,
-            )
+            config=BigramFrequencyDetectorConfig(skip_repetitions=False)
         )
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))

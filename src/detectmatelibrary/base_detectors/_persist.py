@@ -8,13 +8,7 @@ from detectmatelibrary.utils.persistency.persistency_saver import (
 
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
-import ast
-import io
-import json
 import os
-import zipfile
-
-import polars as pl
 
 
 class PersistConfig(BaseModel):
@@ -79,26 +73,3 @@ def load_state(
     `save_state`."""
     with event_persistency._lock:
         load(event_persistency, path, storage_options)
-
-
-def load_federation_state(event_persistency: EventPersistency, binary: bytes) -> None:
-    """Load a tracker snapshot or convert an older federation payload."""
-    if zipfile.is_zipfile(io.BytesIO(binary)):
-        load_state(event_persistency, binary)
-        return
-
-    frame = pl.DataFrame.deserialize(io.BytesIO(binary))
-    with event_persistency._lock:
-        state = EventPersistency(
-            variable_blacklist=event_persistency.variable_blacklist,
-            event_data_kwargs=event_persistency.event_struct.data_kwargs,
-        )
-        for row in frame.iter_rows(named=True):
-            state.ingest_event(
-                event_id=row["EventIDs"],
-                event_template=row["Templates"],
-                named_variables=json.loads(ast.literal_eval(row["Vars"])),
-                timestamp=row["Timestamps"],
-            )
-        event_persistency.event_struct = state.event_struct
-        event_persistency.events_seen = state.events_seen
