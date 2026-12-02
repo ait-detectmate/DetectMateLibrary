@@ -346,3 +346,23 @@ class TestEventCorrelationDetectorAMinerParity:
         found = _run(detector, lines + check)
         assert _rules(detector) == rules
         assert _keys(found) == alerts
+
+
+class TestEventCorrelationDetectorAMinerDifferences:
+    """Where the port deliberately differs from the AMiner
+    EventCorrelationDetector (0933064); AMiner's result is in each
+    docstring."""
+
+    def test_expired_stamp_does_not_hide_a_recent_one(self):
+        """Event 1 at 0 s and 4 s, event 2 at 6 s: only the first event 1
+        misses its event 2, and event 2 has an event 1 before it.
+
+        AMiner resolves with the oldest stamp even when it has run out,
+        so it also reports "EventID 1 <- EventID 2" on line 2 and the
+        second event 1 on line 3.
+        """
+        lines, time = _pairs(20)
+        detector = _detector(training=len(lines), **STRICT)
+        _run(detector, lines)
+        found = _run(detector, [(1, time), (1, time + 4), (2, time + 6), (1, time + 10), (2, time + 11)])
+        assert _keys(found) == {2: {"EventID 1 -> EventID 2"}}

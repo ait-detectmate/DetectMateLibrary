@@ -281,13 +281,14 @@ class EventCorrelationDetector(TrackerDetector):
     def _watch(
         self, pairs: _Pairs, event: Event, time: int, on_result: Callable[[_Pair, int, int], None]
     ) -> None:
-        """Stamp, resolve and expire ``pairs`` for one log, in AMiner's order.
+        """Stamp, expire and resolve ``pairs`` for one log.
 
         Forward pairs are stamped by their trigger and resolved by the
         implied event; a stamp that runs out is a miss. Backward pairs
         are stamped by the implied event and resolved by the trigger,
         which is a miss at once when no recent stamp waits. Only the
-        oldest open stamp can resolve.
+        oldest open stamp can resolve, so stamps that ran out are
+        expired first (AMiner resolves first).
         """
         oldest = time - self.config.hypothesis_max_delta_time
         stamp_on, resolve_on = (
@@ -297,6 +298,13 @@ class EventCorrelationDetector(TrackerDetector):
             if pair.active:
                 pair.stamps.append(time)
                 pairs.queue.append(pair)
+        while pairs.queue:
+            pair = pairs.queue[0]
+            if pair.stamps and pair.stamps[0] is not None and pair.stamps[0] >= oldest:
+                break
+            pairs.queue.popleft()
+            if pair.stamps and pair.stamps.popleft() is not None and pairs.forward:
+                on_result(pair, 0, time)
         for pair in list(resolve_on.get(event, ())):
             if not pair.active:
                 continue
@@ -305,13 +313,6 @@ class EventCorrelationDetector(TrackerDetector):
                 pair.stamps[first] = None
                 on_result(pair, 1, time)
             elif not pairs.forward:
-                on_result(pair, 0, time)
-        while pairs.queue:
-            pair = pairs.queue[0]
-            if pair.stamps and pair.stamps[0] is not None and pair.stamps[0] >= oldest:
-                break
-            pairs.queue.popleft()
-            if pair.stamps and pair.stamps.popleft() is not None and pairs.forward:
                 on_result(pair, 0, time)
 
     def _drop(self, hypothesis: _Pair) -> None:
