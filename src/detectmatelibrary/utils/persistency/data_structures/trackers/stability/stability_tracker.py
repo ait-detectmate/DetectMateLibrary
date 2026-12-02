@@ -156,6 +156,9 @@ class SingleStabilityTracker(SingleTracker):
         self._merge_tracker_state: Callable[
             [SingleStabilityTracker, SingleStabilityTracker], None
         ] | None = None
+        self._tracker_state_changes: Callable[
+            [SingleStabilityTracker, SingleStabilityTracker], Dict[str, Any]
+        ] | None = None
         if add_value_fn != "default":
             detector_cls = getattr(importlib.import_module("detectmatelibrary.detectors"), add_value_fn)
             if detector_config is not None:
@@ -164,6 +167,7 @@ class SingleStabilityTracker(SingleTracker):
                 detector = detector_cls()
             self._value_fn = partial(detector.add_value, self)
             self._merge_tracker_state = getattr(detector, "merge_tracker_state", None)
+            self._tracker_state_changes = getattr(detector, "tracker_state_changes", None)
 
     @property
     def classification(self) -> ClassificationMethods:
@@ -304,6 +308,27 @@ class SingleStabilityTracker(SingleTracker):
             if key not in result.extra_state
         })
         return result
+
+    def changes_since(self, previous: SingleTracker) -> Self | None:
+        """Extract new observations and model state from this tracker."""
+        if not isinstance(previous, SingleStabilityTracker):
+            return super().changes_since(previous)
+
+        runs = self.change_series.runs_after(len(previous.change_series))
+        values = self.unique_set - previous.unique_set
+        timestamps = self.timestamps[len(previous.timestamps):]
+        extra_state = {
+            key: value for key, value in self.extra_state.items()
+            if key not in previous.extra_state
+        }
+        if self._tracker_state_changes is not None:
+            extra_state.update(self._tracker_state_changes(self, previous))
+        if not (runs or values or timestamps or extra_state):
+            return None
+
+        state = self.to_state()
+        state.update(runs=runs, unique_set=list(values), timestamps=timestamps, extra_state=extra_state)
+        return self.from_state(deepcopy(state))
 
     def to_state(self) -> Dict[str, Any]:
         """Serialize tracker state to a plain dict (must be msgpack-

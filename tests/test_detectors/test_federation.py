@@ -110,7 +110,7 @@ def _assert_federated_model(detector: TrackerDetector, case: FederationCase) -> 
     assert _alerts(detector, case.unfamiliar)
 
 
-def test_combining_detectors_shares_their_learned_models(federation_case: FederationCase) -> None:
+def test_combining_detectors_updates_both_models(federation_case: FederationCase) -> None:
     left = _train(federation_case, federation_case.left)
     right = _train(federation_case, federation_case.right)
     assert _alerts(left, federation_case.right)

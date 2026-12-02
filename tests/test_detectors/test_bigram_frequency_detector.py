@@ -136,6 +136,28 @@ class TestBigramFrequencyDetectorTraining:
         assert tracker.extra_state["freq"]["a"] == {"b": 1, "c": 1}
         assert tracker.extra_state["total_freq"]["a"] == 2
 
+    def test_aggregate_counts_only_new_bigrams_in_later_rounds(self):
+        left = BigramFrequencyDetector(name="CustomInit", config=config)
+        right = BigramFrequencyDetector(name="CustomInit", config=config)
+        left.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        right.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
+        (left + right).aggregate()
+
+        left.train(sc.ParserSchema({"eventID": 1, "variables": ["ad"]}))
+        right.train(sc.ParserSchema({"eventID": 1, "variables": ["ae"]}))
+        left_counts = left.persistency.get_event_data(1)["sad"].extra_state["freq"]["a"]
+        right_counts = right.persistency.get_event_data(1)["sad"].extra_state["freq"]["a"]
+        assert "e" not in left_counts
+        assert "d" not in right_counts
+        expected = {**left_counts, **right_counts}
+
+        left.aggregate()
+
+        for detector in (left, right):
+            tracker = detector.persistency.get_event_data(1)["sad"]
+            assert tracker.extra_state["freq"]["a"] == expected
+            assert tracker.extra_state["total_freq"]["a"] == sum(expected.values())
+
     def test_train_multiple_values(self):
         """Test training with multiple different values."""
         detector = BigramFrequencyDetector(config=config, name="MultipleDetector")

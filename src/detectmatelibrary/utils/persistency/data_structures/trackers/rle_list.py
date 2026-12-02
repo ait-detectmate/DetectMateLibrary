@@ -51,6 +51,19 @@ class RLEList(Generic[T]):
         """Return the internal RLE representation."""
         return list(self._runs)
 
+    def runs_after(self, length: int) -> list[tuple[T, int]]:
+        """Return the runs after a prefix of the given length."""
+        remaining = self._len - length
+        runs = []
+        for value, count in reversed(self._runs):
+            if remaining <= 0:
+                break
+            take = min(remaining, count)
+            runs.append((value, take))
+            remaining -= take
+        runs.reverse()
+        return runs
+
     def __repr__(self) -> str:
         # convert bool to int
         runs_str = list_preview_str(self._runs)

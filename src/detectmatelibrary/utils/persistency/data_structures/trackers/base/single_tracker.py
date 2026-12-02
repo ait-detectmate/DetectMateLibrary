@@ -38,6 +38,14 @@ class SingleTracker(ABC):
         """Copy the stored state and rebuild the tracker around it."""
         return self.from_state(deepcopy(self.to_state()))
 
+    def changes_since(self, previous: "SingleTracker") -> Self | None:
+        """Return the change to merge since a previous snapshot.
+
+        The default uses the entire updated state. Trackers that merge
+        by addition return just the added state.
+        """
+        return None if self.to_state() == previous.to_state() else self.copy()
+
     def merged(self, other: "SingleTracker") -> Self:
         """Return the combined tracker state for compatible trackers."""
         raise ValueError(

@@ -24,7 +24,7 @@ already in memory and transfer ZIP snapshots from `export_state()`.
 
 There are two main ways to use federation:
 
-- **Combine first**: This can only be used when all components run locally. The main idea is to simplify the process by allowing components to share memory.
+- **Combine first** joins local components in a federation group. Each component keeps its own model store.
 - **Stack later**: A more standard federated approach where the "weights" or state of each component are combined at the end.
 
 ## Example class
@@ -37,9 +37,11 @@ For all the examples below, we will use this code:
 
 ## Combine first
 
-The diagram below shows the workflow:
-
-![combine](img/fed_combine_first.svg)
+Join local components with `+` and train each on its own observations. When a
+node calls `aggregate()`, every participant receives an independent copy of the
+merged model in its existing store. Later training stays local until the next
+aggregation. A local federation counts each prior contribution once when peers
+continue training or rejoin a group.
 
 Example 1:
 

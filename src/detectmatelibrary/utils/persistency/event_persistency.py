@@ -1,7 +1,10 @@
 from .basic_persistency import EventPersistencyBase
 
-from typing import Any, Callable, Dict, List, Optional, Self
+from typing import Any, Callable, Dict, List, Optional, Self, TYPE_CHECKING
 import threading
+
+if TYPE_CHECKING:
+    from .federation import FederationRound
 
 
 class EventPersistency(EventPersistencyBase):
@@ -18,6 +21,7 @@ class EventPersistency(EventPersistencyBase):
             event_data_kwargs=event_data_kwargs
         )
         self._on_ingest_callbacks: list[Callable[[], None]] = []
+        self._federation_round: FederationRound | None = None
         # The saver shares this lock with ingest and merge operations.
         self._lock = threading.RLock()
 

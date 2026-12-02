@@ -6,6 +6,7 @@ from detectmatelibrary.base_detectors._stability import StabilityAutoConfigParam
 from detectmatelibrary.utils.data_buffer import BufferMode
 from detectmatelibrary.utils.persistency.data_structures.trackers.stability import ClassificationMethods
 from detectmatelibrary.utils.persistency.event_persistency import EventPersistency
+from detectmatelibrary.utils.persistency.federation import aggregate_stores
 from detectmatelibrary.utils.persistency.persistency_saver import PersistencySaver
 from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
@@ -163,13 +164,8 @@ class TrackerDetector(CoreDetector):
 
     @override
     def aggregate_strategy(self, components: set[FedOperations]) -> None:
-        """Merge every component's store into this one, share the result, then
-        `_sync_from_state` each component."""
-        trackers = cast(set["TrackerDetector"], components)
-        stores = {id(component.persistency): component.persistency for component in trackers}
-        for store in stores.values():
-            self.persistency.combine(store)
-
-        for component in trackers | {self}:
-            component.persistency = self.persistency
+        """Merge models, update each store, and refresh derived state."""
+        trackers = cast(set["TrackerDetector"], components) | {self}
+        aggregate_stores(self.persistency, (component.persistency for component in trackers))
+        for component in trackers:
             component._sync_from_state()

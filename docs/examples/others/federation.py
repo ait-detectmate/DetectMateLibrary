@@ -16,7 +16,7 @@ class NewComponent(CoreComponent):  # Inherit from CoreComponent
 
         final_list = list(set(final_list))
         for component in components:
-            component.elems = final_list
+            component.elems = final_list.copy()
 
     def to_binary(self):
         return struct.pack(f">{len(self.elems)}h", *self.elems)

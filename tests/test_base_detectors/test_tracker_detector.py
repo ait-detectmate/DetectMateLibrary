@@ -125,8 +125,9 @@ class TestSyncFromState:
         a + b
         a.aggregate()
         assert (a.synced, b.synced) == (2, 2)
-        assert a.persistency is b.persistency
+        assert a.persistency is not b.persistency
         assert a.persistency.get_events_seen() == {1, 2}
+        assert b.persistency.get_events_seen() == {1, 2}
 
 
 class TestNewStore:
@@ -166,6 +167,21 @@ class TestPersist:
 
 
 class TestFederationStorage:
+    def test_savers_write_each_nodes_own_model_after_aggregation(self, tmp_path: Path) -> None:
+        config = TrackerDetectorConfig(persist=PersistConfig(path=str(tmp_path)))
+        with _Recorder(name="left", config=config) as left, _Recorder(name="right", config=config) as right:
+            left.train(_event(1))
+            right.train(_event(2))
+            (left + right).aggregate()
+
+            left.train(_event(3))
+            right.train(_event(4))
+
+        for name, expected in (("left", {1, 2, 3}), ("right", {1, 2, 4})):
+            restored = _Recorder()
+            restored.import_state(str(tmp_path / name))
+            assert restored.persistency.get_events_seen() == expected
+
     def test_federation_does_not_create_temporary_files(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

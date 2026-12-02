@@ -1,3 +1,4 @@
+from collections import Counter
 from typing import Any, Dict, Optional, cast
 
 from pydantic import Field
@@ -126,6 +127,22 @@ class BigramFrequencyDetector(VariableDetector):
         for first, count in other.extra_state.get("total_freq", {}).items():
             totals = tracker.extra_state.setdefault("total_freq", {})
             totals[first] = totals.get(first, 0) + count
+
+    @staticmethod
+    def tracker_state_changes(
+        tracker: SingleStabilityTracker, previous: SingleStabilityTracker
+    ) -> Dict[str, Any]:
+        """Return the frequency counts added since a previous snapshot."""
+        earlier = previous.extra_state.get("freq", {})
+        freq = {}
+        for first, row in tracker.extra_state.get("freq", {}).items():
+            added = Counter(row) - Counter(earlier.get(first, {}))
+            if added:
+                freq[first] = dict(added)
+        total = Counter(tracker.extra_state.get("total_freq", {})) - Counter(
+            previous.extra_state.get("total_freq", {})
+        )
+        return {"freq": freq, "total_freq": dict(total)} if freq or total else {}
 
     def _event_data_kwargs(self) -> Optional[Dict[str, Any]]:
         return self._stability_kwargs()

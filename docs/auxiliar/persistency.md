@@ -112,6 +112,11 @@ timestamps are appended in merge order. Each history keeps the changes recorded
 within its original stream. Merging state leaves the ingest counter at its
 current value.
 
+Federated aggregation copies the merged model into each participant's existing
+store. This keeps local training and periodic saves tied to their own detector.
+Each participant tracks contributions from prior local rounds. Loading a saved
+snapshot starts a new contribution history for that store.
+
 ### Available backends
 
 | Class | Use when |

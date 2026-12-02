@@ -148,6 +148,7 @@ def _load(ep: EventPersistency, fs: Any, root: str) -> None:
         events_seen = set(metadata["events_seen"])
         ep.event_struct = _load_event_struct(fs, root, metadata, data_kwargs)
         ep.events_seen = events_seen
+        ep._federation_round = None
 
     except PersistencyLoadError:
         raise
