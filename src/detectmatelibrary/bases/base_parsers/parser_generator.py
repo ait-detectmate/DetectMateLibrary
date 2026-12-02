@@ -88,9 +88,11 @@ class ParserGenerator(CoreParser):
         self.config_buffer.append(content)
 
     def set_configuration(self) -> None:
-        self.config = _get_best_config(
+        config = _get_best_config(
             self.config_buffer, config=self.config, init_parser=self.init_parser
         )
+        self.parser_gen = self.init_parser(config)
+        self.config = config
         self.config_buffer = []
 
     def train(self, input_: schemas.LogSchema) -> None:  # type: ignore

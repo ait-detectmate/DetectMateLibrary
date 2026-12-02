@@ -1,6 +1,7 @@
 from detectmatelibrary.bases.base_parsers.parser_generator import (
     _found_ratio, ParserGenerator, ParserGeneratorConfig
 )
+from detectmatelibrary.parsers.drain import DrainConfig, DrainParser
 from detectmateperformance.match_tree import TreeMatcher
 from detectmateperformance.types_ import LogTemplates
 
@@ -32,3 +33,21 @@ class TestBaseParser:
 
         parser.process(sc.LogSchema({"log": "abcsd - this is the content", "logID": "A"}))
         assert parser.config_buffer == ["this is the content"]
+
+    def test_auto_configuration_applies_tuned_settings_to_training(self):
+        autotuned = DrainParser(config=DrainConfig(
+            depth=2, auto_config=True, data_use_configure=2, data_use_training=1,
+            Finetune=[["depth", [1]]],
+        ))
+        manual = DrainParser(config=DrainConfig(depth=1, data_use_training=3))
+
+        for log in ("job alpha finished", "job beta finished", "job alpha finished"):
+            autotuned.process(sc.LogSchema({"log": log}))
+            manual.process(sc.LogSchema({"log": log}))
+
+        parsed = autotuned.process(sc.LogSchema({"log": "job gamma finished"}))
+        manual.process(sc.LogSchema({"log": "job gamma finished"}))
+
+        assert autotuned.config.depth == 1
+        assert autotuned.get_templates() == manual.get_templates() == ["job <*> finished"]
+        assert parsed["template"] == "job <*> finished"
