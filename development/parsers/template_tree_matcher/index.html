@@ -907,6 +907,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#description" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Description
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#template-format" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -994,6 +1005,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../drain_parser/" class="md-nav__link">
         
   
@@ -1001,7 +1040,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1029,7 +1096,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2069,6 +2136,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#description" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Description
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#template-format" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2130,8 +2208,7 @@
 
 
 <h1 id="template-tree-matcher-code">Template Tree Matcher [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/parsers/tree_matcher.py">Code</a>]</h1>
-<p>The Template Tree Matcher is a parser that matches incoming logs against a set of templates using a tree-based depth-first search. It provides faster matching for batch workloads compared with the streaming Template Matcher.</p>
-<p>This parser wraps functionality from the DetectMatePerformance project: https://github.com/ait-detectmate/DetectMatePerformance. Prefer the performance implementation when parsing many log lines in non-stream (batch) mode.</p>
+<p>The Template Tree Matcher matches incoming logs against predefined templates and extracts variable values. DetectMatePerformance provides the underlying tree matcher and a batch matching API. <a href="https://github.com/ait-detectmate/DetectMatePerformance">DetectMatePerformance</a></p>
 <h2 id="inout">In/out</h2>
 <p>Input and output schemas in the pipeline</p>
 <table>
@@ -2155,19 +2232,45 @@
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Learns from training data</th>
+<th>Auto-configuration</th>
+<th>Needs <code>events</code></th>
+<th>Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
 <div class="admonition warning">
 <p class="admonition-title">Not yet stable</p>
 <p>This parser is not yet in a stable release and may behave differently across platforms or hardware.</p>
 </div>
+<h2 id="description">Description</h2>
+<p>When the method starts, the matcher loads the template list from <code>params.path_templates</code>. It builds a tree where every template corresponds to a path, and any templates sharing the same leading tokens also share the same initial nodes. If <code>path_templates</code> isn’t provided, the matcher begins with an empty tree.</p>
+<p>In both templates and incoming log lines, punctuation such as <code>=</code>, <code>:</code>, and quotation marks separates tokens. Matching is case-sensitive, and a path such as <code>/srv/app</code> stays a single token. A <code>&lt;*&gt;</code> edge captures tokens until the next fixed token appears, and a trailing wildcard captures all remaining tokens. A match succeeds when it consumes the full message and reaches the end of a template path.</p>
+<p><img alt="TreeMatcher" src="../../img/TreeMatcher.svg" /></p>
+<p>When the search fails, <code>eventID</code> is <code>-1</code> and <code>template</code> is <code>template not found</code>. The <code>variables</code> list can contain tokens captured before the failure.</p>
 <h2 id="template-format">Template format</h2>
-<ul>
-<li>Templates are plain text lines in a template file.</li>
-<li>Use the token <code>&lt;*&gt;</code> to mark wildcard slots.</li>
-</ul>
-<p>Example template file (templates.txt):</p>
-<div class="language-console highlight"><span class="filename">Templates</span><pre><span></span><code><span class="go">pid=&lt;*&gt; uid=&lt;*&gt; auid=&lt;*&gt; ses=&lt;*&gt; msg='op=PAM:&lt;*&gt; acct=&lt;*&gt;</span>
-<span class="go">login success: user=&lt;*&gt; source=&lt;*&gt;</span>
+<p>Put one template on each line of a plain-text file and use <code>&lt;*&gt;</code> for variable text. Consecutive wildcard tokens are combined into one.</p>
+<div class="language-text highlight"><span class="filename">templates.txt</span><pre><span></span><code>pid=&lt;*&gt; uid=&lt;*&gt; auid=&lt;*&gt; ses=&lt;*&gt; msg='op=PAM:&lt;*&gt; acct=&lt;*&gt;
+login success: user=&lt;*&gt; source=&lt;*&gt;
+login failure: reason=&lt;*&gt; code=&lt;*&gt;
 </code></pre></div>
+<p>The two <code>login</code> templates share a node and then follow different paths.</p>
+<div class="language-text highlight"><pre><span></span><code>login
+├── success → user → &lt;*&gt; → source → &lt;*&gt;
+└── failure → reason → &lt;*&gt; → code → &lt;*&gt;
+</code></pre></div>
+<p>The message <code>login failure: reason=timed out code=17</code> matches the third template. The parser returns <code>2</code> for <code>eventID</code>, <code>login failure reason &lt;*&gt; code &lt;*&gt;</code> for <code>template</code>, and <code>["timed", "out", "17"]</code> for <code>variables</code>.</p>
 <h2 id="example">Example</h2>
 <div class="language-python highlight"><span class="filename">Example</span><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">yaml</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.parsers.tree_matcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">TemplateCppTreeMatcher</span>
@@ -2249,7 +2352,7 @@
 <td>string, null</td>
 <td>None</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Path to a plain-text file containing one template per line.</td>
 </tr>
 <tr>
 <td><code>start_id</code></td>
@@ -2277,7 +2380,7 @@
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2312,14 +2415,14 @@
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>
@@ -2332,11 +2435,6 @@
 </table>
 </details>
 <!-- End arguments -->
-
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>This matcher removes non-alphanumeric characters from logs and templates before matching, except for the <code>&lt;*&gt;</code> token. Ensure your templates are compatible with that normalization.</p>
-</div>
 
 
 

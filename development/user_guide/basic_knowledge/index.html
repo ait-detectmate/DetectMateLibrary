@@ -976,6 +976,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -983,7 +1011,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1011,7 +1067,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2117,14 +2173,10 @@ log to the next.</p>
 <p>Take this log line (from now on we refer to log messages as <em>lines</em>):</p>
 <div class="language-console highlight"><span class="filename">Log example</span><pre><span></span><code><span class="go">User alice logged in from 192.168.0.5</span>
 </code></pre></div>
-<p>The static parts here are <code>User</code> and <code>logged in from</code>, because they don't change across logging statements.
-<code>alice</code> and <code>192.168.0.5</code> do change, as you can see in the next one:</p>
+<p>The words <code>User</code> and <code>logged in from</code> stay the same across log lines. The username and IP address can change, as in the next line.</p>
 <div class="language-console highlight"><span class="filename">Log example</span><pre><span></span><code><span class="go">User bob logged in from 10.0.0.2</span>
 </code></pre></div>
-<p>Now the name <code>alice</code> changed to <code>bob</code> for example.</p>
-<p>In DetectMate the static part is called the <strong>template</strong>, and the placeholders
-are marked with <code>&lt;*&gt;</code>. The variable parts are extracted into a separate list of
-<strong>variables</strong>.</p>
+<p>In DetectMate, the static parts and <code>&lt;*&gt;</code> placeholders form the <strong>template</strong>. The parser extracts the variable values into a separate list.</p>
 <p>Logs often include a prefix with metadata, such as a timestamp, log level, or
 hostname.</p>
 <p>In plain terms: the <strong>prefix</strong> is just the part that comes first, before the
@@ -2138,21 +2190,18 @@ For example:</p>
 <p>This line has three parts:</p>
 <ul>
 <li>
-<p><strong><code>INFO</code>: the category of the message (the "log level").</strong> Some other
-messages from the program could be for example <code>DEBUG</code> (fine-grained detail for developers) or <code>WARNING</code> (something looks off, but it's not a failure yet). So this part just gives you a hint how important this logging statement is.</p>
+<p><strong><code>INFO</code></strong> is the log level. <code>DEBUG</code> indicates detailed information for developers, and <code>WARNING</code> indicates a potential problem.</p>
 </li>
 <li>
-<p><strong><code>[18-05-2005]</code>: the timestamp,</strong> i.e. when the message was written.</p>
+<p><strong><code>[18-05-2005]</code></strong> is the timestamp that records when the message was written.</p>
 </li>
 <li>
-<p><strong><code>hello I am a log...</code>: the actual text,</strong> i.e. what the program wants to tell you.</p>
+<p><strong><code>hello I am a log...</code></strong> is the message text.</p>
 </li>
 </ul>
 <p>The log level sits at the very front because it acts as a filter: in real systems thousands of lines pile up every second, so you can say e.g. "only show me <code>WARNING</code> and worse." That way both humans and machines can instantly decide whether a line is relevant.</p>
 <h2 id="what-is-a-parsed-log">What is a parsed log?</h2>
-<p>A parsed log is a raw log that has been decomposed into structured fields: the
-log is split at the right points and each part is labelled with what it is
-(template, variables, timestamp, and so on).</p>
+<p>A parsed log stores structured fields such as the template, variables, and timestamp.</p>
 <p>The pattern that tells the parser how to split a line is called the
 <strong><code>log_format</code></strong>. It names the fields in the order they appear in the raw line,
 so the parser knows which chunk is the log level, which is the timestamp, and

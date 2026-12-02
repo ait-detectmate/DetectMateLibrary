@@ -750,6 +750,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#parser-generators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parser generators
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1022,6 +1033,34 @@
   
   
     <li class="md-nav__item">
+      <a href="aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="drain_parser/" class="md-nav__link">
         
   
@@ -1029,7 +1068,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1057,7 +1124,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2163,6 +2230,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#parser-generators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parser generators
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2292,7 +2370,7 @@ returns, so a value set there is overwritten.</p>
         <span class="k">return</span> <span class="kc">True</span>
 </code></pre></div>
 <h2 id="testing-parsers">Testing parsers</h2>
-<p>Unit test <code>parse()</code> directly using <code>ParserSchema</code> objects:</p>
+<p>Test <code>parse()</code> directly with a <code>LogSchema</code> input and a <code>ParserSchema</code> output.</p>
 <div class="language-python highlight"><span class="filename">Testing parser</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.parsers.my_parser</span><span class="w"> </span><span class="kn">import</span> <span class="n">MyParser</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary</span><span class="w"> </span><span class="kn">import</span> <span class="n">schemas</span>
 
@@ -2313,10 +2391,12 @@ returns, so a value set there is overwritten.</p>
 <li><a href="template_tree_matcher/">Template Tree Matcher</a>: matches logs against a predefined set of <code>&lt;*&gt;</code> templates using a tree structure.</li>
 <li><a href="logbatcher_parser/">LogBatcher Parser</a>: LLM-based parser that infers templates from raw logs with no training data.</li>
 <li><a href="drain_parser/">Drain parser</a>: Parser inspired by <a href="https://ieeexplore.ieee.org/document/8029742">Drain Publication</a>.</li>
+<li><a href="brain/">Brain Parser</a> groups logs by token frequency to learn templates.</li>
+<li><a href="aecid_pg/">AECID-PG Parser</a> learns templates by pruning a tree of token sequences.</li>
 <li><a href="auto_parser/">Auto parser</a>: The auto parser uses a brute-force strategy: it iterates through every log-type record in the internal dataset and chooses the regex and templates that best matches the provided logs.</li>
 </ul>
 <h3 id="common-parameters-all-parsers">Common parameters (all parsers)</h3>
-<p>There are some parameters, that <strong>every</strong> parser inherits from <code>CoreParserConfig</code>/<code>CoreConfig</code>/<code>BasicConfig</code>, regardless of what it does. The other parameters, that are <strong>specific</strong> for the respective parser, are explained right at the parsers documentation page, later on.</p>
+<p>All parsers inherit parameters from <code>CoreParserConfig</code>, <code>CoreConfig</code>, and <code>BasicConfig</code>. Each parser’s page explains its specific parameters.</p>
 <!-- Start common_arguments -->
 <details class="note" open="open">
 <summary>Top level</summary>
@@ -2373,7 +2453,7 @@ returns, so a value set there is overwritten.</p>
 <td><code>use_config_data_as_training</code></td>
 <td>boolean</td>
 <td>True</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2403,13 +2483,13 @@ returns, so a value set there is overwritten.</p>
 <td><code>log_format</code></td>
 <td>string, null</td>
 <td>None</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>
@@ -2421,6 +2501,38 @@ returns, so a value set there is overwritten.</p>
 </table>
 </details>
 <!-- End common_arguments -->
+
+<h3 id="parser-generators">Parser generators</h3>
+<p>Drain, Brain, and AECID-PG use <code>ParserGenerator</code> to learn templates from buffered logs and merge templates during <a href="../federation/">federation</a>. Their configs inherit these additional fields from <code>ParserGeneratorConfig</code>. Each parser defines its own default <code>Finetune</code> search grid. The search runs when <code>auto_config</code> is enabled and <code>data_use_configure</code> is set.</p>
+<!-- Start parser_generator_arguments -->
+<details class="note" open="open">
+<summary>params</summary>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reset_in_post_train</code></td>
+<td>boolean</td>
+<td>False</td>
+<td>Clear buffered training logs after generating templates.</td>
+</tr>
+<tr>
+<td><code>Finetune</code></td>
+<td>array</td>
+<td>[]</td>
+<td>Candidate [parameter, values] pairs for automatic configuration.</td>
+</tr>
+</tbody>
+</table>
+</details>
+<!-- End parser_generator_arguments -->
 
 
 

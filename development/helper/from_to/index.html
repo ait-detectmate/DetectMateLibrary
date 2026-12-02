@@ -890,6 +890,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -897,7 +925,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -925,7 +981,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2231,9 +2287,9 @@
         <span class="n">renames</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">BaseSchema</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Load Polars dataframe as input schemas follow DetectMatePerformance format.</span>
+<span class="sd">        Load input schemas from a Polars DataFrame in DetectMatePerformance format.</span>
 
-<span class="sd">        *  renames: allow to rename the dataframe inside the method</span>
+<span class="sd">        Use renames to rename columns before loading.</span>
 <span class="sd">        """</span>
 </code></pre></div>
 <h3 id="usage">Usage</h3>
@@ -2380,7 +2436,7 @@
         <span class="n">constant_fields</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{},</span>
         <span class="n">renames</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">BaseSchema</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Load DetectMatePerformance Dataframe to binary file"""</span>
+<span class="w">        </span><span class="sd">"""Load a DetectMatePerformance DataFrame and save it to a binary file."""</span>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">polars2json</span><span class="p">(</span>
@@ -2390,7 +2446,7 @@
         <span class="n">constant_fields</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{},</span>
         <span class="n">renames</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">BaseSchema</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Load DetectMatePerformance Dataframe to json"""</span>
+<span class="w">        </span><span class="sd">"""Load a DetectMatePerformance DataFrame and save it to a JSON file."""</span>
 
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">polars2yaml</span><span class="p">(</span>
@@ -2400,7 +2456,7 @@
         <span class="n">constant_fields</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{},</span>
         <span class="n">renames</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">BaseSchema</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Load DetectMatePerformance Dataframe to yaml"""</span>
+<span class="w">        </span><span class="sd">"""Load a DetectMatePerformance DataFrame and save it to a YAML file."""</span>
 </code></pre></div>
 <h3 id="usage_2">Usage</h3>
 <div class="language-python highlight"><span class="filename">FromTo example</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.helper.from_to</span><span class="w"> </span><span class="kn">import</span> <span class="n">FromTo</span>

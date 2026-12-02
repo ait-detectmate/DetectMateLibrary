@@ -890,6 +890,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -897,7 +925,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -925,7 +981,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2120,8 +2176,7 @@
 
 
 <h1 id="data-buffer-code">Data Buffer [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/utils/data_buffer.py">Code</a>]</h1>
-<p>The data buffer is an auxiliary method that can be used in all the components. It takes the stream data and formats it to the given specifications.</p>
-<p>It has different configuration states to configure its behaviour.</p>
+<p>Components use the data buffer to process streaming input one item at a time, in batches, or in sliding windows.</p>
 <table>
 <thead>
 <tr>
@@ -2134,22 +2189,22 @@
 <tr>
 <td><strong>No buffer</strong></td>
 <td>BufferMode.NO_BUF</td>
-<td>Returns one value at the time.</td>
+<td>Returns one value at a time.</td>
 </tr>
 <tr>
 <td><strong>Batch</strong></td>
 <td>BufferMode.BATCH</td>
-<td>Returns values by batches.</td>
+<td>Returns values in batches.</td>
 </tr>
 <tr>
 <td><strong>Window</strong></td>
 <td>BufferMode.WINDOW</td>
-<td>Returns values by time windows.</td>
+<td>Returns values in sliding windows.</td>
 </tr>
 </tbody>
 </table>
 <h2 id="examples">Examples</h2>
-<p>Code examples to show the behaviour of the <strong>DataBuffer</strong> class.</p>
+<p>These examples show how <code>DataBuffer</code> works in each mode.</p>
 <h3 id="no-buffer-mode">No Buffer mode</h3>
 <div class="language-python highlight"><span class="filename">No Buffer</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.utils.data_buffer</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataBuffer</span><span class="p">,</span> <span class="n">ArgsBuffer</span><span class="p">,</span> <span class="n">BufferMode</span>
 

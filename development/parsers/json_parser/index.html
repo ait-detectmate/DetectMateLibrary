@@ -994,6 +994,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../drain_parser/" class="md-nav__link">
         
   
@@ -1001,7 +1029,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1029,7 +1085,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2154,6 +2210,24 @@
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Learns from training data</th>
+<th>Auto-configuration</th>
+<th>Needs <code>events</code></th>
+<th>Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
 <h2 id="examples">Examples</h2>
 <div class="language-python highlight"><span class="filename">Example 1</span><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.parsers.json_parser</span><span class="w"> </span><span class="kn">import</span> <span class="n">JsonParser</span>
@@ -2287,21 +2361,21 @@
 <td>string</td>
 <td>time</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Case-insensitive substring used to find the timestamp key.</td>
 </tr>
 <tr>
 <td><code>content_name</code></td>
 <td>string</td>
 <td>message</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Case-insensitive substring used to find the message content key.</td>
 </tr>
 <tr>
 <td><code>content_parser</code></td>
 <td>string</td>
 <td>JsonMatcherParser</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Name of the sibling Template Matcher configuration.</td>
 </tr>
 <tr>
 <td><code>start_id</code></td>
@@ -2329,7 +2403,7 @@
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2364,14 +2438,14 @@
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>

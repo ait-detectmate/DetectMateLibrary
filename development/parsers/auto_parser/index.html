@@ -14,7 +14,7 @@
         <link rel="prev" href="../template_tree_matcher/">
       
       
-        <link rel="next" href="../drain_parser/">
+        <link rel="next" href="../aecid_pg/">
       
       
         
@@ -983,6 +983,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../drain_parser/" class="md-nav__link">
         
   
@@ -990,7 +1018,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1018,7 +1074,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2135,6 +2191,24 @@
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Learns from training data</th>
+<th>Auto-configuration</th>
+<th>Needs <code>events</code></th>
+<th>Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>✅</td>
+<td>✅</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
 <div class="admonition warning">
 <p class="admonition-title">Not yet stable</p>
 <p>This parser is not yet in a stable release and may behave differently across platforms or hardware.</p>
@@ -2200,7 +2274,7 @@
 <td>string</td>
 <td>auto_parser</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Identifies the Auto Parser method.</td>
 </tr>
 <tr>
 <td><code>auto_config</code></td>
@@ -2230,7 +2304,7 @@
 <td>string</td>
 <td></td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Built-in log type to use. An empty string lets the parser choose a type.</td>
 </tr>
 <tr>
 <td><code>start_id</code></td>
@@ -2258,7 +2332,7 @@
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2293,14 +2367,14 @@
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>
@@ -2359,13 +2433,13 @@
         
         
           
-          <a href="../drain_parser/" class="md-footer__link md-footer__link--next" aria-label="Next: 04_Drain Parser">
+          <a href="../aecid_pg/" class="md-footer__link md-footer__link--next" aria-label="Next: 04_AECID-PG Parser">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                04_Drain Parser
+                04_AECID-PG Parser
               </div>
             </div>
             <div class="md-footer__button md-icon">

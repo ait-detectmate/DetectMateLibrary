@@ -1083,6 +1083,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -1090,7 +1118,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1118,7 +1174,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2320,7 +2376,8 @@
 <h2 id="architecture">Architecture</h2>
 <p>Schemas are used to transfer data between components. Each schema implements the methods defined in <code>BaseSchema</code>. This class acts as a wrapper around the underlying Protobuf classes (<code>op.SchemaT</code>).</p>
 <p><img alt="UML" src="../img/uml_schemas.svg" /></p>
-<p>All concrete schema classes extend <code>BaseSchema</code>. The <code>Connector</code> classes make it possible to read schema metadata from databases and write it to them, which can then be used for downstream tasks such as monitoring or data analysis. The diagram below illustrates a use case showing how schemas can be used. The Service sends bytes to the Library as input; these bytes are deserialized and initialized as a Protobuf instance within the schema. This Protobuf object can be handled like a dictionary and manipulated through an instance that inherits from <code>CoreComponent</code>. Once processing is complete, the schema can be returned to the Service as bytes. If a <code>Connector</code> is configured, the schema can be automatically stored in a database, and a Python script can simply initialize a new schema and retrieve the information from the database.</p>
+<p>All concrete schema classes extend <code>BaseSchema</code>. Connectors let you read and write schema data in databases for downstream tasks such as monitoring and data analysis.</p>
+<p>The diagram shows how the Service sends bytes to the Library. The Library deserializes those bytes into a Protobuf-backed schema that a <code>CoreComponent</code> can process through its dictionary-like interface. After processing, the Library can serialize the schema and return it to the Service. With a connector configured, a script can also retrieve a stored record by initializing a schema that uses the same connector.</p>
 <p><img alt="Schema" src="../img/schema_architecture.svg" /></p>
 <p>Key utility methods:</p>
 <div class="language-python highlight"><span class="filename">Schema methods</span><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">BaseSchema</span><span class="p">:</span>
@@ -2408,7 +2465,7 @@
 <tr>
 <td>hostname</td>
 <td>string</td>
-<td>Hostname where log originated.</td>
+<td>Hostname where the log originated.</td>
 </tr>
 </tbody>
 </table>
@@ -2472,7 +2529,7 @@
 <tr>
 <td>receivedTimestamp</td>
 <td>int64</td>
-<td>Timestamp when log was received.</td>
+<td>Timestamp when the log was received.</td>
 </tr>
 <tr>
 <td>parsedTimestamp</td>
@@ -2536,7 +2593,7 @@
 <tr>
 <td>receivedTimestamp</td>
 <td>int64</td>
-<td>When inputs were received by detector.</td>
+<td>When the detector received the input.</td>
 </tr>
 <tr>
 <td>alertDetails</td>
@@ -2560,7 +2617,7 @@
 <tr>
 <td>detectorIDs</td>
 <td>repeated string</td>
-<td>List of detector instance identifier.</td>
+<td>List of detector instance identifiers.</td>
 </tr>
 <tr>
 <td>detectorTypes</td>

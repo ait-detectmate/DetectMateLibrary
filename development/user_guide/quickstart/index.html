@@ -614,10 +614,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-initialize-the-pipeline" class="md-nav__link">
+  <a href="#2-initialize-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Initialize the pipeline
+        2. Initialize the pipeline
       
     </span>
   </a>
@@ -625,10 +625,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-run-pipeline" class="md-nav__link">
+  <a href="#3-run-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Run pipeline
+        3. Run the pipeline
       
     </span>
   </a>
@@ -636,10 +636,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-get-the-data" class="md-nav__link">
+  <a href="#4-get-the-data" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Get the data
+        4. Get the data
       
     </span>
   </a>
@@ -1131,6 +1131,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -1138,7 +1166,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1166,7 +1222,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2351,10 +2407,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-initialize-the-pipeline" class="md-nav__link">
+  <a href="#2-initialize-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Initialize the pipeline
+        2. Initialize the pipeline
       
     </span>
   </a>
@@ -2362,10 +2418,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-run-pipeline" class="md-nav__link">
+  <a href="#3-run-the-pipeline" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Run pipeline
+        3. Run the pipeline
       
     </span>
   </a>
@@ -2373,10 +2429,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-get-the-data" class="md-nav__link">
+  <a href="#4-get-the-data" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Get the data
+        4. Get the data
       
     </span>
   </a>
@@ -2406,22 +2462,23 @@
 
 
 <h1 id="quickstart">Quickstart</h1>
-<p>This quickstart shows how to process a log dataset (we use data from the <a href="https://zenodo.org/records/5789064">AIT Log Data Set V2.0</a>).</p>
+<p>This quickstart shows how to process logs from the AIT Log Data Set V2.0. <a href="https://zenodo.org/records/5789064">Dataset</a></p>
 <h2 id="tutorials">Tutorials</h2>
 <p>We developed three tutorials that show how to work with DetectMate using a few straightforward examples:</p>
 <ul>
-<li><a href="./#run-individually">Run individually</a>: Execute each component separately within a script.</li>
-<li><a href="./##run-basic-pipeline">Run basic pipeline</a>: Execute all types of components together in a simple pipeline.</li>
-<li><a href="./#run-expert-pipeline">Run expert pipeline</a>: Execute all types of components using a <a href="https://redis.io/">Redis</a> connector and multi-source logs as the input.</li>
+<li>Execute each component separately in a script. <a href="#run-individually">Run individually</a></li>
+<li>Run all component types together in one pipeline. <a href="#run-basic-pipeline">Run basic pipeline</a></li>
+<li>Process multiple log sources and store results with a Redis connector. <a href="#run-expert-pipeline">Run expert pipeline</a></li>
+<li>Run DetectMate through the Service. <a href="https://ait-detectmate.github.io/DetectMateService/latest/">Service tutorial</a></li>
 </ul>
 <h2 id="before-you-start">Before you start</h2>
-<p>Before starting, follow the next steps in your work directory:</p>
+<p>Set up your working directory before starting the tutorials.</p>
 <ol>
 <li>
-<p>Copy the logs from in <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit.log">here</a> and the matching templates from <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit_templates.txt">here</a>.</p>
+<p>Download the audit logs and their matching templates. <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit.log">Audit logs</a> · <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit_templates.txt">Audit templates</a></p>
 </li>
 <li>
-<p>Install DetectMateLibrary dependency:</p>
+<p>Install the DetectMateLibrary package.</p>
 </li>
 </ol>
 <div class="language-console highlight"><span class="filename">Install DetectMate</span><pre><span></span><code><span class="go">pip install detectmatelibrary</span>
@@ -2429,7 +2486,7 @@
 <h2 id="run-individually">Run individually</h2>
 <p>In the first example, we will execute the components one by one to better understand their functionality. You can follow the tutorial by copying and pasting the different code sections into your script.</p>
 <h3 id="0-define-configuration">0. Define configuration</h3>
-<p>First, we need to set up all the variables, such as the paths and the parameters used by the <code>DetectMate</code> methods. As shown below, all the methods can be initialized within the same dictionary. We will explain all the steps bellow.</p>
+<p>Define file paths and component parameters in one configuration dictionary.</p>
 <div class="language-python highlight"><span class="filename">Example configuration</span><pre><span></span><code><span class="c1"># Define your PATH to get the data</span>
 <span class="n">template_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">PATH</span><span class="si">}</span><span class="s2">audit_templates.txt"</span>
 <span class="n">log_path</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">PATH</span><span class="si">}</span><span class="s2">audit.log"</span>
@@ -2541,9 +2598,8 @@ Documentation of the <a href="../../detectors/charset/">CharsetDetector</a> and 
             <span class="n">print_one</span> <span class="o">=</span> <span class="kc">False</span>
 </code></pre></div>
 <h2 id="run-basic-pipeline">Run basic pipeline</h2>
-<p>Although you can run each method separately to gain more control over the individual steps, it isn’t required. You can also execute everything together as a single pipeline. Next, we will run the methods described earlier using the generic DetectMateLibray pipeline.</p>
+<p>The DetectMateLibrary pipeline runs the components from the previous example together.</p>
 <h3 id="1-initialize-the-pipeline">1. Initialize the pipeline</h3>
-<p>First, we initialze the pipeline.</p>
 <p><div class="language-python highlight"><span class="filename">Initialize pipeline</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.pipeline</span><span class="w"> </span><span class="kn">import</span> <span class="n">PipelineConfig</span><span class="p">,</span> <span class="n">Pipeline</span>
 
 <span class="n">config</span> <span class="o">=</span> <span class="n">PipelineConfig</span><span class="p">(</span>
@@ -2611,9 +2667,9 @@ Documentation of the <a href="../../pipeline/">Pipeline</a>.</p>
 </code></pre></div>
 <h2 id="run-expert-pipeline">Run expert pipeline</h2>
 <p>The earlier pipeline processes only a single log data source, and intermediate schemas are discarded, while any output is saved permanently. In this example, two log sources will run at the same time, and the detector and alert-aggregation outputs will be stored in a Redis service.</p>
-<p>For this use case, we also need to download other types of logs, including downloading and adding these <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/apache.log">Apache logs</a>.</p>
+<p>Download the Apache logs as a second source. <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/apache.log">Apache logs</a></p>
 <h3 id="0-prepare-logs">0. Prepare logs</h3>
-<p>First, we will prepare the data. In this example, we will simply upload the Audit and Apache datasets and ensure they have distinct log sources.</p>
+<p>Load the Audit and Apache datasets and give each a distinct log source.</p>
 <div class="language-python highlight"><span class="filename">Prepare logs</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.helper.from_to</span><span class="w"> </span><span class="kn">import</span> <span class="n">From</span>
 
 
@@ -2685,9 +2741,9 @@ Documentation of the <a href="../../pipeline/">Pipeline</a>.</p>
 <p>To reach the dashboard, launch your preferred web browser and navigate to the following URL:</p>
 <div class="language-console highlight"><span class="filename">Access dashboard</span><pre><span></span><code><span class="go">http://localhost:5540/</span>
 </code></pre></div>
-<h3 id="3-initialize-the-pipeline">3. Initialize the pipeline</h3>
+<h3 id="2-initialize-the-pipeline">2. Initialize the pipeline</h3>
 <p>Now that the data and services are in place, we can return to our script and implement our pipeline. Previously, we relied on a dictionary to initialize the methods within the pipeline. In this case, we’ll use the Config classes instead. We will run two parsers—one for each log source—and four detectors, again two per source.</p>
-<p>To link where the data should go, we first use the <code>log_source</code> argument in the parsers to specify which type of logs to process. For detectors, the <code>parser</code> argument is used to indicate which parser to pull data from.</p>
+<p>Set <code>log_source</code> on each parser to select its input logs. Set <code>parser</code> on each detector to select its input parser.</p>
 <p>We will store the alert data so that dataset 0 contains Audit alerts, dataset 1 contains Apache alerts, and dataset 2 contains all aggregated alerts.</p>
 <div class="language-python highlight"><span class="filename">Initialize pipeline</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.parsers.tree_matcher</span><span class="w"> </span><span class="kn">import</span> <span class="n">TemplateCppTreeMatcherConfig</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.parsers.autoparser</span><span class="w"> </span><span class="kn">import</span> <span class="n">AutoParserConfig</span>
@@ -2759,14 +2815,14 @@ Documentation of the <a href="../../pipeline/">Pipeline</a>.</p>
 
 <span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
 </code></pre></div>
-<h3 id="4-run-pipeline">4. Run pipeline</h3>
+<h3 id="3-run-the-pipeline">3. Run the pipeline</h3>
 <p>Let’s execute the full pipeline to retrieve the data.</p>
 <div class="language-python highlight"><span class="filename">Run pipeline</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">tqdm</span><span class="w"> </span><span class="kn">import</span> <span class="n">tqdm</span>
 
 <span class="k">for</span> <span class="n">log</span> <span class="ow">in</span> <span class="n">tqdm</span><span class="p">(</span><span class="n">all_logs</span><span class="p">):</span>
     <span class="n">pipeline</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">)</span>
 </code></pre></div>
-<h3 id="5-get-the-data">5. Get the data</h3>
+<h3 id="4-get-the-data">4. Get the data</h3>
 <p>To retrieve the data, we can simply initialize the schemas using the various IDs.</p>
 <p><div class="language-python highlight"><span class="filename">Get data from Schema</span><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">detectmatelibrary.schemas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sc</span>
 
@@ -2780,7 +2836,7 @@ Documentation of the <a href="../../pipeline/">Pipeline</a>.</p>
     <span class="s2">"NewValueDetector_from_AutoParser_from_Apache_logs_377"</span>
 <span class="p">))</span>
 
-<span class="c1"># Get an aggreate alert</span>
+<span class="c1"># Get an aggregated alert</span>
 <span class="n">sc</span><span class="o">.</span><span class="n">set_connector</span><span class="p">(</span><span class="n">connector</span><span class="o">=</span><span class="s2">"Redis"</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="s2">"http://localhost:6379:2"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sc</span><span class="o">.</span><span class="n">AggregateSchema</span><span class="o">.</span><span class="n">from_id</span><span class="p">(</span><span class="s2">"LogIDCountAggregator_15"</span><span class="p">))</span>
 </code></pre></div>

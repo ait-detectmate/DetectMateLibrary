@@ -11,7 +11,7 @@
         <link rel="canonical" href="https://ait-detectmate.github.io/DetectMateLibrary/development/parsers/logbatcher_parser/">
       
       
-        <link rel="prev" href="../drain_parser/">
+        <link rel="prev" href="../brain/">
       
       
         <link rel="next" href="../../detectors/random_detector/">
@@ -25,7 +25,7 @@
     
     
       
-        <title>05_LogBatcher Parser - DetectMate Library</title>
+        <title>07_LogBatcher Parser - DetectMate Library</title>
       
     
     
@@ -117,7 +117,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              05_LogBatcher Parser
+              07_LogBatcher Parser
             
           </span>
         </div>
@@ -892,6 +892,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../drain_parser/" class="md-nav__link">
         
   
@@ -899,7 +927,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -936,7 +992,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -954,7 +1010,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2176,6 +2232,24 @@
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Learns from training data</th>
+<th>Auto-configuration</th>
+<th>Needs <code>events</code></th>
+<th>Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>✅</td>
+<td>✅</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
 <h2 id="installation">Installation</h2>
 <p><code>LogBatcherParser</code> requires the <code>llm</code> optional extra:</p>
 <div class="language-console highlight"><span class="filename">Install optional dependencies</span><pre><span></span><code><span class="go">pip install "detectmatelibrary[llm]"</span>
@@ -2283,28 +2357,28 @@
 <td>string</td>
 <td>gpt-4o-mini</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Model used to infer templates on cache misses.</td>
 </tr>
 <tr>
 <td><code>api_key</code></td>
 <td>string</td>
 <td></td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>API key for the model provider.</td>
 </tr>
 <tr>
 <td><code>base_url</code></td>
 <td>string</td>
 <td></td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Base URL of the OpenAI-compatible API.</td>
 </tr>
 <tr>
 <td><code>batch_size</code></td>
 <td>integer</td>
 <td>10</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Maximum number of logs sampled for a model request.</td>
 </tr>
 <tr>
 <td><code>start_id</code></td>
@@ -2332,7 +2406,7 @@
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2367,14 +2441,14 @@
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>
@@ -2416,7 +2490,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../drain_parser/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 04_Drain Parser">
+          <a href="../brain/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 06_Brain Parser">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2426,7 +2500,7 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                04_Drain Parser
+                06_Brain Parser
               </div>
             </div>
           </a>

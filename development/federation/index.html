@@ -972,6 +972,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -979,7 +1007,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1007,7 +1063,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2097,7 +2153,7 @@
 <span class="w">    </span><span class="sd">"""(Federation only) Define how to aggregate a set of federated components."""</span>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">finalize_federation</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""(Federation only) Liberate memory from federation"""</span>
+<span class="w">    </span><span class="sd">"""Release resources used during federation."""</span>
 </code></pre></div>
 <p>The tracker detectors (subclasses of <code>base_detectors.TrackerDetector</code>: New Event, New Value, New Value Combo, Value Range, Charset, Event Sequence, SCVS and ECVC) implement all four in <code>TrackerDetector</code>, which is the reference implementation. Set <code>allow_fed: true</code> in their <code>params</code> to enable it.</p>
 <p>The Bigram Frequency detector is also a tracker detector, but it disables the binary transfer: its <code>to_binary()</code> returns empty bytes. It therefore supports <strong>Combine first</strong> only, not <strong>Stack later</strong>.</p>

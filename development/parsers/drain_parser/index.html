@@ -11,10 +11,10 @@
         <link rel="canonical" href="https://ait-detectmate.github.io/DetectMateLibrary/development/parsers/drain_parser/">
       
       
-        <link rel="prev" href="../auto_parser/">
+        <link rel="prev" href="../aecid_pg/">
       
       
-        <link rel="next" href="../logbatcher_parser/">
+        <link rel="next" href="../brain/">
       
       
         
@@ -25,7 +25,7 @@
     
     
       
-        <title>04_Drain Parser - DetectMate Library</title>
+        <title>05_Drain Parser - DetectMate Library</title>
       
     
     
@@ -117,7 +117,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              04_Drain Parser
+              05_Drain Parser
             
           </span>
         </div>
@@ -889,6 +889,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -908,7 +936,7 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
   
 
     
@@ -926,7 +954,7 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
   
 
     
@@ -959,6 +987,34 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#description" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Description
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Description">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#federation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Federation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1011,6 +1067,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../logbatcher_parser/" class="md-nav__link">
         
   
@@ -1018,7 +1102,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2058,6 +2142,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#description" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Description
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Description">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#federation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Federation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#examples" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2108,8 +2220,7 @@
 
 
 <h1 id="drain-parser-code">Drain Parser [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/parsers/drain.py">Code</a>]</h1>
-<p>The parser is derived from the official <a href="https://ieeexplore.ieee.org/document/8029742">Drain publication</a>.</p>
-<p>It also wraps functionality from the DetectMatePerformance project: https://github.com/ait-detectmate/DetectMatePerformance. When parsing large numbers of log lines in non-stream (batch) mode, it is recommended to use the performance-oriented implementation.</p>
+<p>Drain uses the DetectMatePerformance implementation, which also provides a batch API for processing large collections of logs. <a href="https://github.com/ait-detectmate/DetectMatePerformance">DetectMatePerformance</a></p>
 <h2 id="inout">In/out</h2>
 <p>Input and output schemas in the pipeline</p>
 <table>
@@ -2133,9 +2244,39 @@
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Learns from training data</th>
+<th>Auto-configuration</th>
+<th>Needs <code>events</code></th>
+<th>Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>✅</td>
+<td>✅</td>
+<td>❌</td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
 <div class="admonition warning">
 <p class="admonition-title">Not yet stable</p>
 <p>This parser is not yet in a stable release and may behave differently across platforms or hardware.</p>
+</div>
+<h2 id="description">Description</h2>
+<p>The original Drain algorithm uses a fixed-depth tree to narrow the search for a matching log group. The first level below the root branches on the number of tokens in the message. The next levels use leading tokens in order. At the leaf, Drain scores each candidate template by the fraction of tokens that match at the same positions. A similarity threshold determines whether Drain updates the best-matching group or starts a new one. <a href="https://jiemingzhu.github.io/pub/pjhe_icws2017.pdf">Drain paper, Section III</a></p>
+<p><img alt="Drain groups messages by token count and leading tokens. The Hello world group yields the template Hello world &lt;*&gt; you." src="../../img/Drain.svg" /></p>
+<p>In DetectMate, Drain generates templates from buffered logs when training ends. It groups cleaned messages by token count, capped at <code>max_childs</code>, and by their first <code>depth</code> tokens. Within each group, messages join a cluster when their similarity to its first message exceeds <code>sim_thres</code>. The score is the fraction of matching bytes at the same positions over the length of the shorter message.</p>
+<p>Each template keeps the tokens that agree at the same position and uses <code>&lt;*&gt;</code> where they vary. For example, <code>Hello world and you</code> and <code>Hello world or you</code> produce <code>Hello world &lt;*&gt; you</code>. After training, a tree matcher uses the learned templates to parse incoming messages. A match for <code>Hello world to you</code> returns that template and puts <code>to</code> in <code>variables</code>.</p>
+<h3 id="federation">Federation</h3>
+<p>Drain inherits the concatenation strategy from <code>ParserGenerator</code>. Aggregation collects the templates learned by each participating parser, removes duplicates, and sorts the result. Each participant builds its matcher from that shared list, giving the same template the same <code>eventID</code> across the federation. <a href="https://arxiv.org/pdf/2610.36946#page=6">Distributed parsing paper, Section 4.3.1</a></p>
+<div class="admonition warning">
+<p class="admonition-title">Training after federation</p>
+<p>When retraining finishes, the parser replaces the federated template set with templates generated
+from its local training buffer. Templates learned only by other participants are lost.</p>
 </div>
 <h2 id="examples">Examples</h2>
 <p>Templates are kept when training resumes (default):</p>
@@ -2156,30 +2297,30 @@
 <span class="c1"># the first 2 logs train the parser (data_use_training: 2)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, general kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># templates not yet generated</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, captain kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># templates not yet generated</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sargent kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># hello there &lt;*&gt; kenobi</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sergeant kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># hello there &lt;*&gt; kenobi</span>
 
 <span class="c1"># train on one more log, then go back to parsing</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">update_state</span><span class="p">(</span><span class="s2">"keep_training"</span><span class="p">)</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"bella ciao bella ciao"</span><span class="p">))</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">update_state</span><span class="p">(</span><span class="s2">"stop_training"</span><span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sargent kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># hello there &lt;*&gt; kenobi</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sergeant kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># hello there &lt;*&gt; kenobi</span>
 </code></pre></div>
 <p>Templates are reset after each training round (<code>reset_in_post_train: true</code>):</p>
-<div class="language-python highlight"><span class="filename">Reset example</span><pre><span></span><code><span class="c1"># the same configuration, but the parser forgets its templates after each training round</span>
+<div class="language-python highlight"><span class="filename">Reset example</span><pre><span></span><code><span class="c1"># Clear the training buffer after each round.</span>
 <span class="n">config</span><span class="p">[</span><span class="s2">"parsers"</span><span class="p">][</span><span class="s2">"DrainParser"</span><span class="p">][</span><span class="s2">"params"</span><span class="p">][</span><span class="s2">"reset_in_post_train"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
 <span class="n">parser</span> <span class="o">=</span> <span class="n">DrainParser</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"DrainParser"</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
 
 <span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, general kenobi!"</span><span class="p">))</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, captain kenobi!"</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sargent kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># hello there &lt;*&gt; kenobi</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sergeant kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># hello there &lt;*&gt; kenobi</span>
 
 <span class="n">parser</span><span class="o">.</span><span class="n">update_state</span><span class="p">(</span><span class="s2">"keep_training"</span><span class="p">)</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"bella ciao bella ciao"</span><span class="p">))</span>
 <span class="n">parser</span><span class="o">.</span><span class="n">update_state</span><span class="p">(</span><span class="s2">"stop_training"</span><span class="p">)</span>
 
 <span class="c1"># template not found: the second round only learned "bella ciao bella ciao"</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sargent kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="s2">"hello there, sergeant kenobi!"</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>
 </code></pre></div>
 <h2 id="configuration-file">Configuration file</h2>
 <p>The configuration used by the examples above. It sets only what this use case needs; every other parameter keeps its default (see <a href="#configuration-arguments">Configuration arguments</a>).</p>
@@ -2195,7 +2336,7 @@
 <li><strong><a href="https://github.com/ait-detectmate/DetectMateService">DetectMateService</a></strong>: use it as the service's parser configuration.</li>
 </ul>
 <h2 id="configuration-arguments">Configuration arguments</h2>
-<p>All parameters this parser accepts, grouped by the YAML block they go in. <strong>Scope</strong> tells whether a parameter is <code>specific</code> to this parser or <code>shared</code> with other parsers (see the <a href="../#common-parameters-all-parsers">Parsers overview</a>).</p>
+<p>Arguments are grouped by YAML block. <strong>Scope</strong> identifies fields specific to Drain and fields inherited from the parser generator base. When Drain overrides an inherited default, the base default appears in parentheses. <a href="../#parser-generators">Shared parser generator parameters</a></p>
 <!-- Start arguments -->
 <details class="note">
 <summary>Top level</summary>
@@ -2245,35 +2386,21 @@
 <td>integer</td>
 <td>2</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Number of leading tokens used to group training logs.</td>
 </tr>
 <tr>
 <td><code>max_childs</code></td>
 <td>integer</td>
 <td>10</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
+<td>Upper limit on the token count used for grouping.</td>
 </tr>
 <tr>
 <td><code>sim_thres</code></td>
 <td>number</td>
 <td>0.2</td>
 <td>specific</td>
-<td>fitting description yet to find</td>
-</tr>
-<tr>
-<td><code>reset_in_post_train</code></td>
-<td>boolean</td>
-<td>False</td>
-<td>specific</td>
-<td>fitting description yet to find</td>
-</tr>
-<tr>
-<td><code>Finetune</code></td>
-<td>array</td>
-<td>[['depth', [1, 2, 3, 4]], ['max_childs', [10, 40]], ['sim_thres', [0.2, 0.4, 0.6, 0.8]]]</td>
-<td>specific</td>
-<td>fitting description yet to find</td>
+<td>Similarity score a message must exceed to join a cluster.</td>
 </tr>
 <tr>
 <td><code>start_id</code></td>
@@ -2301,7 +2428,7 @@
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2336,14 +2463,14 @@
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>
@@ -2351,6 +2478,20 @@
 <td>None</td>
 <td>shared</td>
 <td>Process only inputs of the same log source.</td>
+</tr>
+<tr>
+<td><code>reset_in_post_train</code></td>
+<td>boolean</td>
+<td>False</td>
+<td>shared</td>
+<td>Clear buffered training logs after generating templates.</td>
+</tr>
+<tr>
+<td><code>Finetune</code></td>
+<td>array</td>
+<td>[['depth', [1, 2, 3, 4]], ['max_childs', [10, 40]], ['sim_thres', [0.2, 0.4, 0.6, 0.8]]] (shared: [])</td>
+<td>shared</td>
+<td>Candidate [parameter, values] pairs for automatic configuration.</td>
 </tr>
 </tbody>
 </table>
@@ -2385,7 +2526,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../auto_parser/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 03_Auto Parser">
+          <a href="../aecid_pg/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 04_AECID-PG Parser">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -2395,20 +2536,20 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                03_Auto Parser
+                04_AECID-PG Parser
               </div>
             </div>
           </a>
         
         
           
-          <a href="../logbatcher_parser/" class="md-footer__link md-footer__link--next" aria-label="Next: 05_LogBatcher Parser">
+          <a href="../brain/" class="md-footer__link md-footer__link--next" aria-label="Next: 06_Brain Parser">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                05_LogBatcher Parser
+                06_Brain Parser
               </div>
             </div>
             <div class="md-footer__button md-icon">

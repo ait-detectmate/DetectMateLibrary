@@ -551,10 +551,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#components-flow" class="md-nav__link">
+  <a href="#component-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Components flow
+        Component flow
       
     </span>
   </a>
@@ -562,10 +562,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#components-architecture" class="md-nav__link">
+  <a href="#component-architecture" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Components architecture
+        Component architecture
       
     </span>
   </a>
@@ -584,10 +584,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#components-methods" class="md-nav__link">
+  <a href="#component-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Components methods
+        Component methods
       
     </span>
   </a>
@@ -992,6 +992,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -999,7 +1027,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1027,7 +1083,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2067,10 +2123,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#components-flow" class="md-nav__link">
+  <a href="#component-flow" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Components flow
+        Component flow
       
     </span>
   </a>
@@ -2078,10 +2134,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#components-architecture" class="md-nav__link">
+  <a href="#component-architecture" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Components architecture
+        Component architecture
       
     </span>
   </a>
@@ -2100,10 +2156,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#components-methods" class="md-nav__link">
+  <a href="#component-methods" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Components methods
+        Component methods
       
     </span>
   </a>
@@ -2138,7 +2194,7 @@
 <li>Well-defined schema contracts so components can be composed or run as microservices.</li>
 <li>Easy extensibility: add new readers, parsers or detectors by subclassing core base classes.</li>
 </ul>
-<h2 id="components-flow">Components flow</h2>
+<h2 id="component-flow">Component flow</h2>
 <p>The pipeline is strictly directional:</p>
 <ul>
 <li>Parser: consumes raw logs and produces parsed log objects (structured fields, timestamps, variables).</li>
@@ -2146,8 +2202,8 @@
 <li>Alert Aggregation: consumes alerts and aggregates them.</li>
 </ul>
 <p>Each arrow represents a stream of Schema objects. Components are designed to run in the same process for lightweight setups or as separate services for scalable deployments.</p>
-<p><img alt="Components flow" src="../../img/diagrams_structure.svg" /></p>
-<h2 id="components-architecture">Components architecture</h2>
+<p><img alt="Component flow" src="../../img/diagrams_structure.svg" /></p>
+<h2 id="component-architecture">Component architecture</h2>
 <p>All components inherit from the <code>CoreComponent</code> class. This class provides all the essential functionality required for DetectMate to operate (see UML diagram below). Every <code>Detector</code> must inherit from <code>CoreDetector</code>, every <code>AlertAggregator</code> must inherit from <code>CoreAlertAggregator</code> and every <code>Parser</code> must inherit from <code>CoreParser</code> to ensure compatibility with DetectMate.</p>
 <p>Each component's arguments must be stored in its corresponding configuration class. These config classes follow the same design pattern as their components and must inherit from <code>CoreConfig</code>.</p>
 <p><img alt="Architecture" src="../../img/uml_structure.svg" /></p>
@@ -2183,27 +2239,32 @@
 <td><code>CoreComponent</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/base_detectors/deeplearning_detector.py">DeepLearningDetector</a></td>
+<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/bases/base_parsers/parser_generator.py">ParserGenerator</a></td>
+<td>Main class used in parser generators.</td>
+<td><code>CoreParser</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/bases/base_detectors/deeplearning_detector.py">DeepLearningDetector</a></td>
 <td>Main class used in deep learning detectors.</td>
 <td><code>CoreDetector</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/base_detectors/tracker_detector.py">TrackerDetector</a></td>
+<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/bases/base_detectors/tracker_detector.py">TrackerDetector</a></td>
 <td>Main class used in detectors that use <code>EventPersistency</code>.</td>
 <td><code>CoreDetector</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/base_detectors/variable_detector.py">VariableDetector</a></td>
+<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/bases/base_detectors/variable_detector.py">VariableDetector</a></td>
 <td>Main class used in detectors that learn variables.</td>
 <td><code>TrackerDetector</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/base_detectors/count_vector_detector.py">CountVectorDetector</a></td>
+<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/bases/base_detectors/count_vector_detector.py">CountVectorDetector</a></td>
 <td>Main class used in detectors that turn sliding windows of events into count vectors (ECVC, SCVS).</td>
 <td><code>TrackerDetector</code></td>
 </tr>
 <tr>
-<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/base_alert_aggregation/density_clustering.py">DensityClusteringAggregation</a></td>
+<td><a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/bases/base_alert_aggregation/density_clustering.py">DensityClusteringAggregation</a></td>
 <td>Density aggregators.</td>
 <td><code>CoreAlertAggregator</code></td>
 </tr>
@@ -2223,7 +2284,7 @@
 <li><strong>Postprocessing</strong>: Transforms the output schema back into bytes when the original input was provided as bytes.</li>
 </ul>
 <p><img alt="Flow" src="../../img/processFlow.svg" /></p>
-<h2 id="components-methods">Components methods</h2>
+<h2 id="component-methods">Component methods</h2>
 <p>Each Core* base class exposes a small, stable API that implementations must implement or may override.</p>
 <div class="language-python highlight"><span class="filename">Component methods</span><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ConfigComponent</span><span class="p">(</span><span class="n">CoreConfig</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Contains all the arguments of the component."""</span>

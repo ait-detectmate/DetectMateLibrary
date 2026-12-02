@@ -890,6 +890,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -897,7 +925,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -925,7 +981,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2152,7 +2208,7 @@
 
 
 <h1 id="alertbert-alert-aggregation-code">AlertBERT Alert Aggregation [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/alert_aggregation/alertbert.py">Code</a>]</h1>
-<p>The AlertBERT alert aggregator implements alert aggregation by grouping alerts according to their time-differences and embeddings of them obtained through masked-language-models, as proposed by <a href="https://doi.org/10.48550/arXiv.2602.06534">Karner et al.</a>.</p>
+<p>AlertBERT groups alerts using time differences and embeddings from a masked language model. <a href="https://doi.org/10.48550/arXiv.2602.06534">Karner et al.</a></p>
 <h2 id="inout">In/out</h2>
 <table>
 <thead>
@@ -2195,13 +2251,10 @@
 </tbody>
 </table>
 <h2 id="description">Description</h2>
-<p>This class implements alert aggregation by considering the differences between the timestamps of alerts and embeddings of alerts created by masked-language-models.</p>
-<p>To this end, the method has two threshold parameters <span class="arithmatex">\(\delta\)</span> and <span class="arithmatex">\(\theta\)</span>.
+<p>The method uses two thresholds, <span class="arithmatex">\(\delta\)</span> and <span class="arithmatex">\(\theta\)</span>.
 Two alerts will be assigned to the same group if the time difference between them is <span class="arithmatex">\(\leq\delta\)</span> and the cosine distance of their embeddings is <span class="arithmatex">\(\leq\delta/\theta\)</span>.
-The time difference is computed based on the timestamps of the last logs associated with each alert as these determine the earliest time at which the alert was detected.
-Important: It is assumed that the alerts arrive in order of their timestamps!</p>
-<p>To obtain the embeddings, in the configuration one can either specify the path of a saved masked-language-model, or one can specify the number of alerts to use as training data and the features of the alerts to use as input to the model.
-Optionally, it is possible to add features to alerts in a pre-processing step by assigning them to the field <code>alert['alertDetails']['&lt;feature-name&gt;']</code>, which can then be specified in the configuration as <code>'alertDetails:&lt;feature-name&gt;</code>.</p>
+The aggregator computes the time difference between the last logs associated with the two alerts. It expects alerts in timestamp order.</p>
+<p>To obtain embeddings, specify the path to a saved masked language model or configure the number of training alerts and the features to use as model inputs. To add a feature during preprocessing, assign it to <code>alert['alertDetails']['&lt;feature-name&gt;']</code> and refer to it in the configuration as <code>alertDetails:&lt;feature-name&gt;</code>.</p>
 <h2 id="example">Example</h2>
 <div class="language-python highlight"><span class="filename">Example</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span>
 
@@ -2558,7 +2611,7 @@ Optionally, it is possible to add features to alerts in a pre-processing step by
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>

@@ -1188,6 +1188,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -1195,7 +1223,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1223,7 +1279,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2565,17 +2621,17 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">input_</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">ParserSchema</span><span class="p">]</span> <span class="o">|</span> <span class="n">ParserSchema</span><span class="p">,</span> <span class="n">output_</span><span class="p">:</span> <span class="n">DetectorSchema</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Define in the Core detector"""</span>
+<span class="w">        </span><span class="sd">"""Run the detector on the given input."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">detect</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">input_</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">ParserSchema</span><span class="p">]</span> <span class="o">|</span> <span class="n">ParserSchema</span><span class="p">,</span>
         <span class="n">output_</span><span class="p">:</span> <span class="n">DetectorSchema</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Empty, must be define in the specific detector"""</span>
+<span class="w">        </span><span class="sd">"""Implement this method in the detector subclass."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">train</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">input_</span><span class="p">:</span> <span class="n">ParserSchema</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">ParserSchema</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Empty, can be define in the detector. It trains the detector"""</span>
+<span class="w">        </span><span class="sd">"""Override this method to train the detector."""</span>
 </code></pre></div>
 <h2 id="implementing-a-detector-example">Implementing a detector: example</h2>
 <p>Simple detector that raises an alert when a numeric variable exceeds a threshold.</p>
@@ -2611,7 +2667,7 @@
 
         <span class="k">return</span> <span class="kc">False</span>
 </code></pre></div>
-To configure the number of logs receive as input, you need to configure the <a href="../auxiliar/input_buffer/">buffer</a> in the initialization of the Detector.</p>
+Set the buffer when initializing the detector to control how many logs it receives per call. <a href="../auxiliar/input_buffer/">Data buffer</a></p>
 <h2 id="detectors-methods">Detectors methods</h2>
 <p>The detectors are numbered from simplest to most complex, and the sidebar lists them in the same order. The simplest ones need no training or learn a plain set of values; the most complex are neural networks that need a lot of training data. If you are new to DetectMate, start at the top.</p>
 <table>
@@ -2815,7 +2871,7 @@ example configurations set <code>auto_config: false</code> anyway, to make this 
 <td><code>use_config_data_as_training</code></td>
 <td>boolean</td>
 <td>True</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -3126,11 +3182,12 @@ never observed in training.</p>
 <p>After these two phases, the detector proceeds with the normal <code>train()</code> and <code>detect()</code> lifecycle using the generated configuration.</p>
 <p>To support auto-configuration in your own detector, see <a href="../development/#implement-auto-configuration-in-a-detector">Development</a>.</p>
 <h3 id="full-lifecycle-with-auto-configuration">Full lifecycle with auto-configuration</h3>
-<div class="language-python highlight"><span class="filename">Full cycle</span><pre><span></span><code><span class="mf">1.</span> <span class="n">configure</span><span class="p">(</span><span class="n">input_</span><span class="p">)</span>         <span class="c1"># call for each event in the dataset</span>
-<span class="mf">2.</span> <span class="n">set_configuration</span><span class="p">()</span>       <span class="c1"># finalize which variables to monitor</span>
-<span class="mf">3.</span> <span class="n">train</span><span class="p">(</span><span class="n">input_</span><span class="p">)</span>             <span class="c1"># call for each event in the dataset</span>
-<span class="mf">4.</span> <span class="n">detect</span><span class="p">(</span><span class="n">input_</span><span class="p">,</span> <span class="n">output_</span><span class="p">)</span>   <span class="c1"># call for each event to detect anomalies</span>
-</code></pre></div>
+<ol>
+<li>Call <code>configure(input_)</code> for each configuration event.</li>
+<li>Call <code>set_configuration()</code> to finalize which variables to monitor.</li>
+<li>Call <code>train(input_)</code> for each training event.</li>
+<li>Call <code>detect(input_, output_)</code> for each event to check for anomalies.</li>
+</ol>
 <p>When <code>auto_config</code> is <code>False</code>, steps 1 and 2 are skipped entirely. <code>data_use_configure</code>
 still reserves its records, and with <code>use_config_data_as_training</code> they still go to
 training, so a config rerun with <code>auto_config: False</code> trains on exactly the data the
@@ -3440,9 +3497,9 @@ so <code>./state</code> would resolve to <code>/state</code> (wrong location, ne
 this, set <code>StateDirectory=</code> in your unit file: systemd creates <code>/var/lib/&lt;dir&gt;</code>
 with the right ownership and exports <code>$STATE_DIRECTORY</code>, which the default <code>path</code>
 reads automatically. No explicit <code>path:</code> needed:</p>
-<div class="language-yaml highlight"><span class="filename">Running under systemd</span><pre><span></span><code><span class="p p-Indicator">[</span><span class="nv">Service</span><span class="p p-Indicator">]</span>
-<span class="l l-Scalar l-Scalar-Plain">User=detectmate</span>
-<span class="l l-Scalar l-Scalar-Plain">StateDirectory=detectmate</span><span class="w">     </span><span class="c1"># → state at /var/lib/detectmate/&lt;detector&gt;/</span>
+<div class="language-ini highlight"><span class="filename">Running under systemd</span><pre><span></span><code><span class="k">[Service]</span>
+<span class="na">User</span><span class="o">=</span><span class="s">detectmate</span>
+<span class="na">StateDirectory</span><span class="o">=</span><span class="s">detectmate</span>
 </code></pre></div>
 <p>Setting <code>path:</code> explicitly (e.g. an <code>s3://</code> URL) always overrides <code>$STATE_DIRECTORY</code>.</p>
 <h4 id="fields_1">Fields</h4>

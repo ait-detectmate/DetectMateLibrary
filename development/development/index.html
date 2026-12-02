@@ -888,6 +888,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -895,7 +923,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -923,7 +979,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -1931,10 +1987,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#setup-a-development-environment" class="md-nav__link">
+  <a href="#set-up-a-development-environment" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Setup a development environment
+        Set up a development environment
       
     </span>
   </a>
@@ -2084,10 +2140,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#setup-a-development-environment" class="md-nav__link">
+  <a href="#set-up-a-development-environment" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Setup a development environment
+        Set up a development environment
       
     </span>
   </a>
@@ -2184,12 +2240,12 @@
 
 
 <h1 id="development">Development</h1>
-<p>This section describes how to setup a development environment and how to contribute to <code>DetectMateLibrary</code>.</p>
+<p>This section describes how to set up a development environment and contribute to DetectMateLibrary.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Read the <a href="../contribution/">Contribution Guide</a> to follow and understand the development workflow.</p>
 </div>
-<h2 id="setup-a-development-environment">Setup a development environment</h2>
+<h2 id="set-up-a-development-environment">Set up a development environment</h2>
 <p>For development we recommend using <a href="https://docs.astral.sh/uv/">uv</a>. You can install all optional dependencies:</p>
 <div class="language-console highlight"><span class="filename">Get dependencies</span><pre><span></span><code><span class="go">uv sync --dev</span>
 </code></pre></div>
@@ -2204,13 +2260,18 @@ and is installed with the <code>dev</code> dependency group. To ensure pre-commi
 <div class="language-console highlight"><span class="filename">Run prek</span><pre><span></span><code><span class="go">uv run prek run -a</span>
 </code></pre></div>
 <h2 id="add-tests-and-run-pytest">Add tests and run pytest</h2>
-<p>In order to run the tests run the following command. The <code>dev</code> group already includes the <code>full</code> extra, so all optional dependencies are installed automatically:</p>
+<p>Run the tests with the <code>dev</code> group. It includes the <code>full</code> extra, which installs all optional dependencies.</p>
 <div class="language-console highlight"><span class="filename">Run unit tests</span><pre><span></span><code><span class="go">uv run --dev pytest</span>
+</code></pre></div>
+<p>The tests in <code>tests/test_utils/test_deep_learning.py</code> use the <code>deeplearning</code>
+marker and are skipped by default. Either <code>--run-deeplearning</code> or
+<code>--run-ignored</code> enables them. Use <code>-m deeplearning</code> to select just this group.</p>
+<div class="language-console highlight"><span class="filename">Run deep-learning utility tests</span><pre><span></span><code><span class="go">uv run --dev pytest --run-deeplearning -m deeplearning</span>
 </code></pre></div>
 <h2 id="implement-auto-configuration-in-a-detector">Implement auto-configuration in a detector</h2>
 <p>The user-facing side of auto-configuration is described in the <a href="../detectors/#auto-configuration-optional">Detectors overview</a>. This section covers what a detector has to implement to support it.</p>
 <p>A detector that supports auto-configuration subclasses <code>base_detectors.TrackerDetector</code>, which builds two stores: <code>self.persistency</code> for training and detection, and a separate <code>self.auto_conf_persistency</code> for auto-configuration. Detectors never build stores from <code>utils.persistency</code> themselves:</p>
-<div class="language-python highlight"><span class="filename">Implement method</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.base_detectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrackerDetector</span><span class="p">,</span> <span class="n">TrackerDetectorConfig</span>
+<div class="language-python highlight"><span class="filename">Implement method</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.bases.base_detectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrackerDetector</span><span class="p">,</span> <span class="n">TrackerDetectorConfig</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MyDetectorConfig</span><span class="p">(</span><span class="n">TrackerDetectorConfig</span><span class="p">):</span>
@@ -2222,7 +2283,7 @@ and is installed with the <code>dev</code> dependency group. To ensure pre-commi
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
 </code></pre></div>
 <p>The <code>configure()</code> method ingests all available variables (not just configured ones) so the tracker can assess each one:</p>
-<div class="language-python highlight"><span class="filename">Implment configure</span><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">configure</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">input_</span><span class="p">):</span>
+<div class="language-python highlight"><span class="filename">Implement configure()</span><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">configure</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">input_</span><span class="p">):</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">auto_conf_persistency</span><span class="o">.</span><span class="n">ingest_event</span><span class="p">(</span>
         <span class="n">event_id</span><span class="o">=</span><span class="n">input_</span><span class="p">[</span><span class="s2">"eventID"</span><span class="p">],</span>
         <span class="n">event_template</span><span class="o">=</span><span class="n">input_</span><span class="p">[</span><span class="s2">"template"</span><span class="p">],</span>
@@ -2234,7 +2295,7 @@ and is installed with the <code>dev</code> dependency group. To ensure pre-commi
 final <code>events</code> block. It touches nothing else on the config: everything the
 operator set under <code>params</code> or <code>auto_config_params</code> must survive untouched, so
 <code>set_configuration</code> never rebuilds the config from scratch:</p>
-<div class="language-python highlight"><span class="filename">Implement set configure</span><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">set_configuration</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<div class="language-python highlight"><span class="filename">Implement set_configuration()</span><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">set_configuration</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
     <span class="n">variables</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">event_id</span><span class="p">,</span> <span class="n">tracker</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">auto_conf_persistency</span><span class="o">.</span><span class="n">get_events_data</span><span class="p">()</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">stable_vars</span> <span class="o">=</span> <span class="n">tracker</span><span class="o">.</span><span class="n">get_features_by_classification</span><span class="p">(</span><span class="s2">"STABLE"</span><span class="p">)</span>
@@ -2271,9 +2332,9 @@ markers:</p>
 </code></pre></div>
 <p><strong>2. Include it in the <code>.md</code> page.</strong> Paths are relative to the repo root
 (<code>base_path</code> is set to <code>.</code>). Reference the section by name:</p>
-<div class="language-console highlight"><span class="filename">Example insert code</span><pre><span></span><code><span class="go">```python</span>
-<span class="go">--8&lt;-- "docs/examples/parsers/logbatcher_parser.py:basic"</span>
-<span class="go">```</span>
+<div class="language-markdown highlight"><span class="filename">Include the snippet</span><pre><span></span><code><span class="sb">```python</span>
+<span class="o">--</span><span class="mi">8</span><span class="o">&lt;--</span> <span class="s2">"docs/examples/parsers/logbatcher_parser.py:basic"</span>
+<span class="sb">```</span>
 </code></pre></div>
 <p>You can also include the whole file by dropping the <code>:section</code> suffix
 (<code>--8&lt;-- "docs/examples/parsers/template_tree_matcher.py"</code>), but section markers
@@ -2284,10 +2345,11 @@ globs every <code>.py</code> under <code>docs/examples/</code> and runs each one
 <code>runpy.run_path(..., run_name="__main__")</code>. There is no plugin and no assert
 requirement: a snippet passes as long as it runs standalone without raising. If
 your example needs something unavailable in CI (e.g. an API key), comment out
-those calls rather than letting them fail. The test is marked <code>ignored</code>, so a
-plain <code>pytest</code> run skips it; pass <code>--run-ignored</code> (as CI does) to include it:</p>
-<div class="language-console highlight"><span class="filename">Run different unit tests</span><pre><span></span><code><span class="go">uv run --dev pytest --run-ignored                    # whole suite, snippets included</span>
-<span class="go">uv run --dev pytest tests/test_docs --run-ignored    # snippets only</span>
+those calls rather than letting them fail. The documentation tests are opt-in
+because some examples use MongoDB or Redis. Start both services before running
+these commands. <a href="../user_guide/installation/#step-3-run-unit-tests">Test setup</a></p>
+<div class="language-console highlight"><span class="filename">Run different unit tests</span><pre><span></span><code><span class="go">uv run --dev pytest --run-ignored --run-ignored-mongo --run-ignored-redis</span>
+<span class="go">uv run --dev pytest tests/test_docs --run-ignored --run-ignored-mongo --run-ignored-redis</span>
 </code></pre></div>
 <p><strong>4. Component pages: a YAML file, and generated argument tables.</strong> Each parser and
 detector page shows a configuration file next to its example

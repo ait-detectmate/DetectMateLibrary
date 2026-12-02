@@ -978,6 +978,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -985,7 +1013,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1013,7 +1069,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2098,11 +2154,11 @@
 
 
 <h1 id="pipelines">Pipelines</h1>
-<p>Pipelines that enable running the various components within the library, simulating the final behavior delivered by the service.</p>
+<p>Pipelines run library components together in the same order as the service.</p>
 <h2 id="main-pipeline-code">Main pipeline [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/pipeline.py">Code</a>]</h2>
 <p>The main pipeline functions like a standard inference pipeline. To initialize the entire system, the user only needs to provide either a configuration dictionary or the configuration classes themselves. Since the pipeline inherits from <a href="../advanced/overall_architecture/">CoreComponent</a>, all CoreComponent methods are also available in the pipeline class.</p>
 <p>If <code>do_parsing=False</code>, the pipeline will take already-parsed logs as input, and the parsing step will be skipped. Likewise, if <code>do_aggregation=False</code>, the pipeline will output the detectors’ alerts directly, and the alert aggregation step will be skipped.</p>
-<p>The pipeline allows you to pass either a Config class instance or the dictionary used to initialize that Config class as arguments to the various components. For the detectors list, both methods can be combined, as shown in the example.</p>
+<p>Configure each pipeline component with a configuration object or a dictionary. The detector list can contain both forms.</p>
 <h3 id="example-1">Example 1</h3>
 <p>Run a pipeline with only one log source.</p>
 <div class="language-python highlight"><span class="filename">One source example</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.alert_aggregation.logid_count</span><span class="w"> </span><span class="kn">import</span> <span class="n">LogIDCountAggegationConfig</span>

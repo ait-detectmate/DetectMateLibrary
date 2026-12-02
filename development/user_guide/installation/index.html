@@ -1031,6 +1031,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -1038,7 +1066,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1066,7 +1122,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2223,7 +2279,7 @@ the repository and install it from the project root:</p>
 <p>(If you prefer pip/venv, create a virtualenv first.)</p>
 <p>Changes to the source tree are then reflected immediately. To install DetectMate
 as a library into a different environment instead:</p>
-<div class="language-console highlight"><span class="filename">Install from PIP</span><pre><span></span><code><span class="go">uv pip install --no-cache-dir &lt;directory_detectmatelibrary&gt;</span>
+<div class="language-console highlight"><span class="filename">Install with pip</span><pre><span></span><code><span class="go">uv pip install --no-cache-dir /path/to/DetectMateLibrary</span>
 </code></pre></div>
 <h2 id="optional-dependencies">Optional dependencies</h2>
 <p>Not every feature needs the same dependencies, so DetectMate uses optional
@@ -2256,13 +2312,13 @@ extras: you install only what you need.</p>
 </table>
 <p>To have a closer look at all the dependencies, see <a href="https://pydevtools.com/handbook/explanation/what-are-optional-dependencies-and-dependency-groups/">Optional dependencies</a>.</p>
 <p>Install an extra with <code>uv sync</code>:</p>
-<div class="language-console highlight"><span class="filename">Install optional dependencies</span><pre><span></span><code><span class="go">uv sync --extra dataframes</span>
+<div class="language-console highlight"><span class="filename">Install optional dependencies</span><pre><span></span><code><span class="go">uv sync --extra llm</span>
 </code></pre></div>
 <p>Or with <code>uv pip install</code> / <code>pip</code> when installing as a library:</p>
-<div class="language-console highlight"><span class="filename">Install optional dependencies with PIP</span><pre><span></span><code><span class="go">uv pip install "detectmatelibrary[llm]"</span>
+<div class="language-console highlight"><span class="filename">Install optional dependencies with pip</span><pre><span></span><code><span class="go">uv pip install "detectmatelibrary[llm]"</span>
 </code></pre></div>
 <p>Combine multiple extras if needed:</p>
-<div class="language-console highlight"><span class="filename">Install multiple optional dependencies</span><pre><span></span><code><span class="go">uv sync --extra llm --extra palertbert</span>
+<div class="language-console highlight"><span class="filename">Install multiple optional dependencies</span><pre><span></span><code><span class="go">uv sync --extra llm --extra alertbert</span>
 </code></pre></div>
 <p>Or install everything at once with the <code>full</code> extra:</p>
 <div class="language-console highlight"><span class="filename">Install all dependencies</span><pre><span></span><code><span class="go">uv pip install "detectmatelibrary[full]"</span>
@@ -2273,19 +2329,15 @@ extras: you install only what you need.</p>
 <p>Only follow these steps if you are contributing to DetectMate.</p>
 </div>
 <h3 id="step-1-install-python-development-dependencies-pre-commit-hooks">Step 1: Install Python development dependencies &amp; pre-commit hooks</h3>
-<ul>
-<li>Install dev dependencies (testing, linters, formatters). The <code>dev</code> group also pulls in the <code>full</code> extra, so every optional dependency (LLM, dataframes, polars-rtcompat) is installed too:</li>
-</ul>
+<p>Install the development dependencies for testing, linting, and formatting. The <code>dev</code> group includes the <code>full</code> extra, which installs all optional dependencies.</p>
 <div class="language-console highlight"><span class="filename">Install development dependencies</span><pre><span></span><code><span class="go">uv sync --dev</span>
 </code></pre></div>
-<ul>
-<li>Install pre-commit hooks (this repository uses <code>prek</code> to run pre-commit tooling):</li>
-</ul>
-<div class="language-text highlight"><span class="filename">Install precommit</span><pre><span></span><code>uv run --dev prek install
+<p>Install the pre-commit hooks with <code>prek</code>.</p>
+<div class="language-console highlight"><span class="filename">Install pre-commit hooks</span><pre><span></span><code><span class="go">uv run --dev prek install</span>
 </code></pre></div>
 <p><strong>Notes:</strong></p>
 <ul>
-<li>Ensure <code>uv</code> is available in PATH. If not, use your system Python + virtualenv and then <code>uv sync --dev</code>.</li>
+<li>Ensure <code>uv</code> is on your <code>PATH</code> before running these commands.</li>
 <li>Run the pre-commit hooks locally with <code>uv run --dev prek run -a</code> before committing to catch style/typing issues early.</li>
 </ul>
 <h3 id="step-2-install-protobuf-toolchain-only-if-you-change-proto-files">Step 2: Install Protobuf toolchain (only if you change proto files)</h3>
@@ -2293,14 +2345,14 @@ extras: you install only what you need.</p>
 <ul>
 <li>Install <code>protoc</code> on Debian/Ubuntu:</li>
 </ul>
-<div class="language-console highlight"><span class="filename">Install ProtoBuff in Linux</span><pre><span></span><code><span class="go">sudo apt-get update</span>
+<div class="language-console highlight"><span class="filename">Install Protobuf on Linux</span><pre><span></span><code><span class="go">sudo apt-get update</span>
 <span class="go">sudo apt-get install -y protobuf-compiler</span>
 <span class="go">protoc --version</span>
 </code></pre></div>
 <ul>
 <li>Compile the project proto:</li>
 </ul>
-<div class="language-console highlight"><span class="filename">Compile ProtoBuff</span><pre><span></span><code><span class="go">protoc \</span>
+<div class="language-console highlight"><span class="filename">Compile the Protobuf schema</span><pre><span></span><code><span class="go">protoc \</span>
 <span class="go">  --proto_path=src/detectmatelibrary/schemas/protobuf/ \</span>
 <span class="go">  --python_out=src/detectmatelibrary/schemas/protobuf/ \</span>
 <span class="go">  src/detectmatelibrary/schemas/protobuf/schemas.proto</span>
@@ -2310,8 +2362,11 @@ extras: you install only what you need.</p>
 <p>The full test suite covers dataframe and LLM-parser code, so all extras must be present. Since <code>uv sync --dev</code> already installs the <code>full</code> extra, run the fast tests with:</p>
 <div class="language-console highlight"><span class="filename">Run unit tests</span><pre><span></span><code><span class="go">uv run --dev pytest -s</span>
 </code></pre></div>
+<p>Add <code>--run-deeplearning</code> to include the deep-learning utility tests in this run.
+The full test run below includes them through <code>--run-ignored</code>.
+<a href="../../development/#add-tests-and-run-pytest">Run just the deep-learning utility tests</a></p>
 <p>To run all unit tests, first start the database containers:</p>
-<div class="language-console highlight"><span class="filename">Start datasets</span><pre><span></span><code><span class="go">docker compose -f tests/test_schemas/compose.yaml up -d</span>
+<div class="language-console highlight"><span class="filename">Start the databases</span><pre><span></span><code><span class="go">docker compose -f tests/test_schemas/compose.yaml up -d</span>
 </code></pre></div>
 <p>and then run:</p>
 <div class="language-console highlight"><span class="filename">Run all the unit tests</span><pre><span></span><code><span class="go">uv run pytest --run-ignored --run-ignored-mongo --run-ignored-redis</span>

@@ -890,6 +890,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -897,7 +925,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -925,7 +981,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2152,7 +2208,7 @@
 
 
 <h1 id="logid-count-alert-aggregation-code">LogID Count Alert Aggregation [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/alert_aggregation/logid_count.py">Code</a>]</h1>
-<p>The logID count alert aggregation tracks how many times each log ID appears in the alerts, and if it exceeds a specified threshold, it triggers the aggregation.</p>
+<p>The LogID Count aggregator counts occurrences of each log ID across alerts. It emits an aggregated record when a log ID reaches the configured threshold.</p>
 <h2 id="inout">In/out</h2>
 <table>
 <thead>
@@ -2195,8 +2251,7 @@
 </tbody>
 </table>
 <h2 id="description">Description</h2>
-<p>A log ID counter stores, in a fixed-size table, the counts for different log IDs. If the count for any log ID from the Detector Schemas exceeds a defined threshold, it returns an alert aggregation.</p>
-<p>The fixed-size table operates as a FIFO: once it is full, it removes the oldest entry and inserts the new log ID.</p>
+<p>A fixed-size table stores the count for each log ID. When the table is full, a new log ID replaces the oldest entry.</p>
 <h2 id="example">Example</h2>
 <div class="language-python highlight"><span class="filename">Example</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.alert_aggregation.logid_count</span><span class="w"> </span><span class="kn">import</span> <span class="n">LogIDCountAggegation</span>
 
@@ -2240,7 +2295,7 @@
 <span class="w">        </span><span class="nt">max_memory</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5000</span>
 </code></pre></div>
 <h2 id="configuration-arguments">Configuration arguments</h2>
-<p>All parameters this detector accepts, grouped by the YAML block they go in. <strong>Scope</strong> tells whether a parameter is <code>specific</code> to this detector or <code>shared</code> with other detectors (see the <a href="../../alert_aggregator/#common-parameters-all-alert-aggregators">Alert Aggregation overview</a>). Where this detector changes a shared default, the shared value is shown in brackets.</p>
+<p>Parameters are grouped by YAML block. <strong>Scope</strong> indicates whether a parameter is specific to this aggregator or shared with other aggregators. When a shared default is overridden, the base default appears in parentheses. <a href="../../alert_aggregator/#common-parameters-all-alert-aggregators">Shared parameters</a></p>
 <!-- Start arguments -->
 <details class="note">
 <summary>Top level</summary>
@@ -2290,14 +2345,14 @@
 <td>integer</td>
 <td>4</td>
 <td>specific</td>
-<td>Max count of alerts in a specific logID.</td>
+<td>Alert count threshold for a log ID.</td>
 </tr>
 <tr>
 <td><code>max_memory</code></td>
 <td>integer</td>
 <td>5000</td>
 <td>specific</td>
-<td>Max number of logIDs store in the count memory.</td>
+<td>Maximum number of log IDs tracked at once.</td>
 </tr>
 <tr>
 <td><code>start_id</code></td>
@@ -2325,7 +2380,7 @@
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>

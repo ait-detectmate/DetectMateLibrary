@@ -1011,6 +1011,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -1018,7 +1046,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1046,7 +1102,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2237,25 +2293,25 @@ unless your <code>aggregate_alerts()</code> keeps it, including their <code>dete
 <code>receivedTimestamp</code>.</p>
 </div>
 <h2 id="alert-aggregator-methods">Alert aggregator methods</h2>
-<p>The alert aggregator are numbered from simplest to most complex, and the sidebar lists them in the same order.</p>
+<p>The alert aggregators are numbered from simplest to most complex, and the sidebar lists them in the same order.</p>
 <table>
 <thead>
 <tr>
 <th>#</th>
-<th>Detector</th>
-<th>What it detects</th>
+<th>Alert aggregator</th>
+<th>What it does</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>00</td>
 <td><a href="../alert_aggregators/basic_concatenation/">Basic Concat Aggregator</a></td>
-<td>Concat a set of alerts.</td>
+<td>Combine a set of alerts.</td>
 </tr>
 <tr>
 <td>01</td>
 <td><a href="../alert_aggregators/logid_count/">LogID Count Aggregator</a></td>
-<td>Count the amount of times a logID is in alerts.</td>
+<td>Count how many times a log ID appears in alerts.</td>
 </tr>
 <tr>
 <td>02</td>
@@ -2270,7 +2326,7 @@ unless your <code>aggregate_alerts()</code> keeps it, including their <code>dete
 </tbody>
 </table>
 <h3 id="common-parameters-all-alert-aggregators">Common parameters (all alert aggregators)</h3>
-<p>There are some parameters, that <strong>every</strong> alert aggregator inherits from <code>CoreAlertAggregatorConfig</code>/<code>CoreConfigCoreAlertAggregator</code>/<code>BasicConfig</code>, regardless of what it does. The other parameters, that are <strong>specific</strong> for the respective detector, are explained right at the detectors documentation page, later on.</p>
+<p>All alert aggregators inherit parameters from <code>CoreAlertAggregatorConfig</code>, <code>CoreConfig</code>, and <code>BasicConfig</code>. Each aggregator’s page explains its specific parameters.</p>
 <!-- Start common_arguments -->
 <details class="note" open="open">
 <summary>Top level</summary>
@@ -2327,7 +2383,7 @@ unless your <code>aggregate_alerts()</code> keeps it, including their <code>dete
 <td><code>use_config_data_as_training</code></td>
 <td>boolean</td>
 <td>True</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2359,7 +2415,7 @@ unless your <code>aggregate_alerts()</code> keeps it, including their <code>dete
 <!-- End common_arguments -->
 
 <h3 id="density-clustering-aggregator">Density Clustering Aggregator</h3>
-<p>The alert aggregators that are based on density clustering (<a href="../alert_aggregators/time_delta/">Time Delta</a>, <a href="../alert_aggregators/alertbert/">AlertBERT</a>) accept also the following arguments:</p>
+<p>Time Delta and AlertBERT also accept the density clustering parameters below. <a href="../alert_aggregators/time_delta/">Time Delta</a> · <a href="../alert_aggregators/alertbert/">AlertBERT</a></p>
 <!-- Start density_clustering_arguments -->
 <details class="note" open="open">
 <summary>params</summary>

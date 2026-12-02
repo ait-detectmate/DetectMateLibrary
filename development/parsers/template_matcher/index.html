@@ -1016,6 +1016,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../drain_parser/" class="md-nav__link">
         
   
@@ -1023,7 +1051,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -1051,7 +1107,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2174,7 +2230,7 @@
 
 
 <h1 id="template-matcher-code">Template Matcher [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/parsers/template_matcher/_parser.py">Code</a>]</h1>
-<p>The Template Matcher is a parser that takes a set of templates and matches them to incoming logs. It extracts parameters from positions marked with the &lt;*&gt; wildcard and returns a ParserSchema with the matched template and the extracted variables.</p>
+<p>The Template Matcher matches predefined templates to incoming logs. It extracts parameters from positions marked with <code>&lt;*&gt;</code> and returns a <code>ParserSchema</code> with the matched template and extracted variables.</p>
 <h2 id="inout">In/out</h2>
 <p>Input and output schemas in the pipeline</p>
 <table>
@@ -2198,12 +2254,30 @@
 </tr>
 </tbody>
 </table>
+<table>
+<thead>
+<tr>
+<th>Learns from training data</th>
+<th>Auto-configuration</th>
+<th>Needs <code>events</code></th>
+<th>Federation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
 <h2 id="overview">Overview</h2>
 <p>The template matcher is a lightweight, fast parser intended for logs that follow stable textual templates with variable fields. Templates use the token <code>&lt;*&gt;</code> to mark wildcard slots. The matcher:</p>
 <ul>
-<li>Preprocesses logs and templates (remove spaces, punctuation, lowercase) based on config.</li>
+<li>Preprocesses logs and templates according to the configured spacing, punctuation, and case options.</li>
 <li>Tries the templates in order of how often each has matched so far, uses the first one that matches, and extracts all wildcard parameters in order. If templates overlap, the same log can therefore get a different <code>eventID</code> over time.</li>
-<li>Populates ParserSchema fields: <code>eventID</code>, <code>template</code>, <code>variables</code>,  <code>logID</code>, and related fields.</li>
+<li>Populates <code>eventID</code>, <code>template</code>, <code>variables</code>, <code>logID</code>, and related <code>ParserSchema</code> fields.</li>
 <li><strong><code>eventID</code> is the 0-indexed line number of the matched template</strong> in the template file (first line → <code>eventID: 0</code>, second line → <code>eventID: 1</code>, etc.).</li>
 </ul>
 <p>This parser is designed for high-throughput use when templates are known in advance.</p>
@@ -2338,14 +2412,14 @@ these names instead of numbers; see
 <td>boolean</td>
 <td>True</td>
 <td>specific</td>
-<td>Remove punctuations symbols.</td>
+<td>Remove punctuation.</td>
 </tr>
 <tr>
 <td><code>lowercase</code></td>
 <td>boolean</td>
 <td>True</td>
 <td>specific</td>
-<td>Converts all characters in lowercase.</td>
+<td>Convert text to lowercase.</td>
 </tr>
 <tr>
 <td><code>path_templates</code></td>
@@ -2380,7 +2454,7 @@ these names instead of numbers; see
 <td>boolean</td>
 <td>True</td>
 <td>shared</td>
-<td>Combine the configured data in the training process if True.</td>
+<td>Reuse configuration records as training data.</td>
 </tr>
 <tr>
 <td><code>train_buffer_max_records</code></td>
@@ -2415,14 +2489,14 @@ these names instead of numbers; see
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Pattern with named fields such as <code>&lt;Time&gt;</code> and <code>&lt;Content&gt;</code> for splitting a raw log.</td>
 </tr>
 <tr>
 <td><code>time_format</code></td>
 <td>string, null</td>
 <td>None</td>
 <td>shared</td>
-<td>fitting description yet to find</td>
+<td>Format used to parse the timestamp field.</td>
 </tr>
 <tr>
 <td><code>log_source</code></td>

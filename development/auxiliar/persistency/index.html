@@ -890,6 +890,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../parsers/aecid_pg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04_AECID-PG Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../parsers/drain_parser/" class="md-nav__link">
         
   
@@ -897,7 +925,35 @@
   <span class="md-ellipsis">
     
   
-    04_Drain Parser
+    05_Drain Parser
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../parsers/brain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    06_Brain Parser
   
 
     
@@ -925,7 +981,7 @@
   <span class="md-ellipsis">
     
   
-    05_LogBatcher Parser
+    07_LogBatcher Parser
   
 
     
@@ -2444,14 +2500,26 @@ events, query state.</p>
 </tbody>
 </table>
 <p>Common methods:</p>
-<div class="language-python highlight"><span class="filename">Quick start</span><pre><span></span><code><span class="n">ep</span><span class="o">.</span><span class="n">ingest_event</span><span class="p">(</span><span class="n">event_id</span><span class="p">,</span> <span class="n">event_template</span><span class="p">,</span> <span class="n">variables</span><span class="o">=...</span><span class="p">,</span> <span class="n">named_variables</span><span class="o">=...</span><span class="p">)</span>
+<div class="language-python highlight"><span class="filename">Quick start</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">persistency</span>
+
+<span class="n">event_id</span> <span class="o">=</span> <span class="s2">"1234"</span>
+<span class="n">event_template</span> <span class="o">=</span> <span class="s2">"hello world"</span>
+<span class="n">variables</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">]</span>
+<span class="n">name_variables</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"Commander"</span><span class="p">:</span> <span class="s2">"S."</span><span class="p">}</span>
+
+<span class="n">ep</span><span class="o">.</span><span class="n">ingest_event</span><span class="p">(</span>
+    <span class="n">event_id</span><span class="p">,</span>
+    <span class="n">event_template</span><span class="p">,</span>
+    <span class="n">variables</span><span class="o">=</span><span class="n">variables</span><span class="p">,</span>
+    <span class="n">named_variables</span><span class="o">=</span><span class="n">name_variables</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="n">ep</span><span class="o">.</span><span class="n">get_event_data</span><span class="p">(</span><span class="n">event_id</span><span class="p">)</span>        <span class="c1"># backend for a single event</span>
 <span class="n">ep</span><span class="o">.</span><span class="n">get_events_data</span><span class="p">()</span>               <span class="c1"># dict[event_id -&gt; backend]</span>
 <span class="n">ep</span><span class="o">.</span><span class="n">get_event_template</span><span class="p">(</span><span class="n">event_id</span><span class="p">)</span>
 <span class="n">ep</span><span class="o">.</span><span class="n">get_event_templates</span><span class="p">()</span>
 <span class="n">ep</span><span class="o">.</span><span class="n">get_events_seen</span><span class="p">()</span>               <span class="c1"># all event IDs ever ingested</span>
-<span class="n">ep</span><span class="p">[</span><span class="n">event_id</span><span class="p">]</span>                       <span class="c1"># alias for get_event_data</span>
+<span class="n">ep</span><span class="p">[</span><span class="n">event_id</span><span class="p">]</span>
 </code></pre></div>
 <h3 id="available-backends">Available backends</h3>
 <table>
@@ -2468,10 +2536,11 @@ events, query state.</p>
 </tr>
 </tbody>
 </table>
-<p>All three are re-exported from the top of the package: <code>persistency.X</code> is the
-canonical import; the deeply nested submodules are an implementation detail.</p>
+<p>The persistency package exports <code>EventStabilityTracker</code> directly.</p>
 <h3 id="persisting-to-disk">Persisting to disk</h3>
-<div class="language-python highlight"><span class="filename">Persistency to disk</span><pre><span></span><code><span class="n">saver</span> <span class="o">=</span> <span class="n">persistency</span><span class="o">.</span><span class="n">PersistencySaver</span><span class="p">(</span>
+<div class="language-python highlight"><span class="filename">Persistency to disk</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">persistency</span>
+
+<span class="n">saver</span> <span class="o">=</span> <span class="n">persistency</span><span class="o">.</span><span class="n">PersistencySaver</span><span class="p">(</span>
     <span class="n">ep</span><span class="p">,</span>
     <span class="n">persistency</span><span class="o">.</span><span class="n">PersistencySaverConfig</span><span class="p">(</span>
         <span class="n">path</span><span class="o">=</span><span class="s2">"./state/my-detector"</span><span class="p">,</span>
@@ -2495,7 +2564,9 @@ triggers cannot raise to a caller, so they log the failure at <code>ERROR</code>
 the timer keeps running, and after a failed save the event-count trigger waits
 another <code>events_until_save</code> events before retrying.</p>
 <h4 id="restoring-state">Restoring state</h4>
-<div class="language-python highlight"><span class="filename">Restoring state</span><pre><span></span><code><span class="n">saver</span> <span class="o">=</span> <span class="n">persistency</span><span class="o">.</span><span class="n">PersistencySaver</span><span class="p">(</span>
+<div class="language-python highlight"><span class="filename">Restoring state</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">persistency</span>
+
+<span class="n">saver</span> <span class="o">=</span> <span class="n">persistency</span><span class="o">.</span><span class="n">PersistencySaver</span><span class="p">(</span>
     <span class="n">ep</span><span class="p">,</span>
     <span class="n">persistency</span><span class="o">.</span><span class="n">PersistencySaverConfig</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s2">"./state/my-detector"</span><span class="p">,</span> <span class="n">auto_load</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
 <span class="p">)</span>
@@ -2534,7 +2605,9 @@ when a saver is active.</p>
 <p>When working through a detector (the typical path for DetectMateService), use
 the methods on the detector object directly, with no need to access
 <code>EventPersistency</code> internals:</p>
-<div class="language-python highlight"><span class="filename">Detector export-import</span><pre><span></span><code><span class="c1"># Export to a file URI</span>
+<div class="language-python highlight"><span class="filename">Detector export-import</span><pre><span></span><code><span class="n">detector</span> <span class="o">=</span> <span class="n">MyDetector</span><span class="p">()</span>
+
+<span class="c1"># Export to a file URI</span>
 <span class="n">detector</span><span class="o">.</span><span class="n">export_state</span><span class="p">(</span><span class="s2">"./snapshots/my-detector"</span><span class="p">)</span>
 
 <span class="c1"># Export to bytes (e.g. for an API response)</span>
@@ -2545,6 +2618,9 @@ the methods on the detector object directly, with no need to access
 
 <span class="c1"># Import from bytes (e.g. from an API request body)</span>
 <span class="n">detector</span><span class="o">.</span><span class="n">import_state</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="s2">"./snapshots"</span><span class="p">)</span>
 </code></pre></div>
 <p>Both methods are thread-safe: they hold the saver lock while a
 <code>PersistencySaver</code> is running. Only tracker detectors have state; on any other
@@ -2556,14 +2632,14 @@ credentials and tuning knobs go in <code>storage_options</code>.</p>
 <hr />
 <h2 id="using-persistency-inside-a-detector">Using persistency inside a detector</h2>
 <p>Detectors do not import <code>utils.persistency</code>. A detector that keeps state
-subclasses <code>base_detectors.TrackerDetector</code>, which owns the stores, the
+subclasses <code>bases.base_detectors.TrackerDetector</code>, which owns the stores, the
 <code>persist:</code> saver, <code>export_state()</code> / <code>import_state()</code> and federation. The
 tracker detectors are New Event, New Value, New Value Combo, Value Range,
 Charset, Event Sequence, Bigram Frequency, SCVS and ECVC; only they accept a
 <code>persist:</code> block. See <a href="../../detectors/#saving-state-persist">Saving state (persist)</a>
 for the config schema.</p>
 <p>In detector code, the pattern is:</p>
-<div class="language-python highlight"><span class="filename">Detector with persistency</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.base_detectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrackerDetector</span><span class="p">,</span> <span class="n">TrackerDetectorConfig</span>
+<div class="language-python highlight"><span class="filename">Detector with persistency</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.bases.base_detectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrackerDetector</span><span class="p">,</span> <span class="n">TrackerDetectorConfig</span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MyDetectorConfig</span><span class="p">(</span><span class="n">TrackerDetectorConfig</span><span class="p">):</span>
     <span class="n">method_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"my_detector"</span>
