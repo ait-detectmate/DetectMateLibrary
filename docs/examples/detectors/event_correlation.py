@@ -24,9 +24,9 @@ for minute in range(20):
 
 for minute in range(20, 25):  # five logins without a session
     alert = detector.process(log(LOGIN, 60 * minute))
-# A miss shows on the next log. The rule never missed in training, so it allows
-# no miss: every login after the first one raises an alert.
+# A miss shows on the next log. The rule allows 3 misses in its last 10 checks,
+# so the fifth login, which shows the fourth miss, raises the alert.
 print(dict(alert["alertDetails"]))
 # {'EventID 1 -> EventID 2':
-#     'EventID 2 is missing, but should follow EventID 1 (expected 10/10, observed 0/1)'}
+#     'EventID 2 is missing, but should follow EventID 1 (expected 7/10, observed 6/10)'}
 # --8<-- [end:example]

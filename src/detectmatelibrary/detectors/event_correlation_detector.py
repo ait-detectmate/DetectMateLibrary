@@ -323,8 +323,9 @@ class EventCorrelationDetector(TrackerDetector):
     def _observe_hypothesis(self, hypothesis: _Pair, result: int, time: int) -> None:
         stability = hypothesis.observe(result, time)
         if result and stability == 1:
-            # the rule's own threshold comes from the hit rate seen in training
-            hit_rate = hypothesis.hits / hypothesis.observations
+            # the rule's own threshold comes from the hit rate seen in training,
+            # capped at p0 so that it allows at least the misses of the test
+            hit_rate = min(hypothesis.hits / hypothesis.observations, self.config.p0)
             rule = _Pair(
                 hypothesis.forward, hypothesis.trigger, hypothesis.implied, self.config.max_observations,
                 min_eval_true(self.config.max_observations, hit_rate, self.config.alpha), rule=True,

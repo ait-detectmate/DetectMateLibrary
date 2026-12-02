@@ -353,6 +353,23 @@ class TestEventCorrelationDetectorAMinerDifferences:
     EventCorrelationDetector (0933064); AMiner's result is in each
     docstring."""
 
+    def test_single_missing_event_does_not_alert(self):
+        """A rule allows at least the misses of the binomial test (61 of 500).
+
+        AMiner judges a rule by the hit rate seen in training: it learns
+        "event 2 follows event 1" with min_eval_true 497 (one miss in
+        training) and "event 1 precedes event 2" with 500 (none), and
+        reports the first event 2 below without an event 1.
+        """
+        lines, time = _pairs(460, missing={200})
+        detector = _detector(training=len(lines))
+        _run(detector, lines)
+        # pairs of an event with itself are the subject of test_event_is_not_paired_with_itself
+        assert {rule for rule in _rules(detector) if rule[1] != rule[2]} == {
+            ("forward", 1, 2, 439), ("back", 2, 1, 439)
+        }
+        assert _run(detector, [(2, time)]) == {}
+
     def test_expired_stamp_does_not_hide_a_recent_one(self):
         """Event 1 at 0 s and 4 s, event 2 at 6 s: only the first event 1
         misses its event 2, and event 2 has an event 1 before it.
