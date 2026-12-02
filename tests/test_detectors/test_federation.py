@@ -6,7 +6,7 @@ from functools import partial
 
 import pytest
 
-from detectmatelibrary.base_detectors import TrackerDetector
+from detectmatelibrary.bases.base_detectors import TrackerDetector
 from detectmatelibrary.common._config._compile import generate_events_config
 from detectmatelibrary.detectors import (
     BigramFrequencyDetector, BigramFrequencyDetectorConfig,
