@@ -211,6 +211,22 @@ Every other field — `persist`, `auto_config_params`, any detector-specific par
 
 ## Code Quality
 
+Generate code following this criteria:
+- Go one topic at the time, create the test first and the do the code.
+- Write explainable code that self explain by itself with only the need of minimal comments.
+- Classes should not be super classes, divide classes by topics everytime you can.
+- Classes should fit in the screen (around 50 lines), big methods should be split from there.
+- Functions outsite functions should not be bigger than 30 lines.
+
+Steps to follow, everytime you move to a new step let the user know:
+- 1) Divide the task in different subtaks, notify me of the subtask and add them in a list.
+- 2) Generate the unit test of the subtaks
+- 3) Generate the code for the subtask following the code criteria.
+- 4) Go to 1) to do the same  for the next subtask
+- 5) When all subtasks finish, refactor code to make it more cleaner and compact.
+- 6) Remove redundant unitests that where create in the task.
+- 7) Check the documentation and update it.
+
 Pre-commit hooks enforce:
 - **mypy** strict mode
 - **flake8** linting, **autopep8** formatting (max line 110)
