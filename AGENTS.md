@@ -117,7 +117,7 @@ A layer between `common/` and `detectors`, imported as `from detectmatelibrary.b
 
 - **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, implements `export_state`/`import_state` and federation (`to_binary`, `from_binary`, `aggregate_strategy`, `finalize_federation`). `TrackerDetectorConfig` adds `persist` and `allow_fed`.
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, Charset, ValueRange, BigramFrequency).
-  - NewEvent, EventSequence, SCVS and ECVC subclass `TrackerDetector` directly.
+  - NewEvent, EventSequence, SCVS, ECVC and EventCorrelation subclass `TrackerDetector` directly.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
 
 `CoreComponent.export_state()` returns `None` and `import_state()` is a no-op; only `TrackerDetector` has state. A `persist:` block on a non-tracker detector is a validation error.
