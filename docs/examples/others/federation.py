@@ -5,9 +5,9 @@ import struct
 
 
 class NewComponent(CoreComponent):  # Inherit from CoreComponent
-    def __init__(self, elems):
-        self.elems = elems
-        super().__init__(name="FedExample")
+    def __init__(self, elems=(), name="FedExample", **kwargs):
+        self.elems = list(elems)
+        super().__init__(name=name, **kwargs)
 
     def aggregate_strategy(self, components):
         final_list = []
@@ -16,15 +16,14 @@ class NewComponent(CoreComponent):  # Inherit from CoreComponent
 
         final_list = list(set(final_list))
         for component in components:
-            component.elems = final_list
+            component.elems = final_list.copy()
 
     def to_binary(self):
         return struct.pack(f">{len(self.elems)}h", *self.elems)
 
-    def from_binary(self, binary):
+    def load_binary(self, binary):
         num_ints = len(binary) // 2
-        elems = list(struct.unpack(f">{num_ints}h", binary))
-        return NewComponent(elems=elems)
+        self.elems = list(struct.unpack(f">{num_ints}h", binary))
 
 
 # --8<-- [end:example_1]
@@ -81,8 +80,7 @@ output = detector1.aggregate(unstack=True)  # unstack = True will free memory
 print("Detector 1", detector1.elems)  # Detector 1 has been updated
 print("Output binary", output)  # Output that we send to other components
 
-# We update detector 3 now
-print("Detector 3", detector3.elems)  # Now detector 3 is not in the shared memory, so it will not work
-detector3 = detector3.from_binary(output)
-print("Detector 3", detector3.elems)  # Now it will work
+# Apply the aggregated state to the existing remote detector.
+detector3.load_binary(output)
+print("Detector 3", detector3.elems)
 # --8<-- [end:example_5]

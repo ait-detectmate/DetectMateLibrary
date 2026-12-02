@@ -123,6 +123,41 @@ class TestBigramFrequencyDetectorInitialization:
 class TestBigramFrequencyDetectorTraining:
     """Test BigramFrequencyDetector training functionality."""
 
+    def test_aggregate_merges_frequency_counts_from_both_detectors(self):
+        target = BigramFrequencyDetector(name="CustomInit", config=config)
+        source = BigramFrequencyDetector(name="CustomInit", config=config)
+        target.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        source.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
+
+        target.aggregate_strategy({target, source})
+
+        tracker = target.persistency.get_event_data(1)["sad"]
+        assert tracker.unique_set == {"ab", "ac"}
+        assert tracker.extra_state["freq"]["a"] == {"b": 1, "c": 1}
+        assert tracker.extra_state["total_freq"]["a"] == 2
+
+    def test_aggregate_counts_only_new_bigrams_in_later_rounds(self):
+        left = BigramFrequencyDetector(name="CustomInit", config=config)
+        right = BigramFrequencyDetector(name="CustomInit", config=config)
+        left.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        right.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
+        (left + right).aggregate()
+
+        left.train(sc.ParserSchema({"eventID": 1, "variables": ["ad"]}))
+        right.train(sc.ParserSchema({"eventID": 1, "variables": ["ae"]}))
+        left_counts = left.persistency.get_event_data(1)["sad"].extra_state["freq"]["a"]
+        right_counts = right.persistency.get_event_data(1)["sad"].extra_state["freq"]["a"]
+        assert "e" not in left_counts
+        assert "d" not in right_counts
+        expected = {**left_counts, **right_counts}
+
+        left.aggregate()
+
+        for detector in (left, right):
+            tracker = detector.persistency.get_event_data(1)["sad"]
+            assert tracker.extra_state["freq"]["a"] == expected
+            assert tracker.extra_state["total_freq"]["a"] == sum(expected.values())
+
     def test_train_multiple_values(self):
         """Test training with multiple different values."""
         detector = BigramFrequencyDetector(config=config, name="MultipleDetector")
@@ -281,16 +316,10 @@ class TestBigramFrequencyDetectorEndToEnd:
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
         detector1 = BigramFrequencyDetector(
-            config=BigramFrequencyDetectorConfig(
-                skip_repetitions=False,
-                allow_fed=True,
-            )
+            config=BigramFrequencyDetectorConfig(skip_repetitions=False)
         )
         detector2 = BigramFrequencyDetector(
-            config=BigramFrequencyDetectorConfig(
-                skip_repetitions=False,
-                allow_fed=True,
-            )
+            config=BigramFrequencyDetectorConfig(skip_repetitions=False)
         )
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))

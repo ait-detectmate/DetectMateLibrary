@@ -1,10 +1,6 @@
 from .data_structures.trackers import EventStabilityTracker
-from .slow_persistency import SlowPersistency
 
 from typing import Any, Dict, List, Optional
-import warnings
-import polars as pl
-import json
 
 
 def get_all_variables(
@@ -31,19 +27,14 @@ def get_all_variables(
 
 class PersistencyStruct:
     """Event structure of the Event Persistency."""
+
     def __init__(
         self,
-        do_slow_pers: bool = False,
         event_data_kwargs: Optional[dict[str, Any]] = None,
     ) -> None:
         self.fast_persistency: Dict[int | str, EventStabilityTracker] = {}
         self.data_kwargs = event_data_kwargs or {}
         self.templates: Dict[int | str, str] = {}
-        self.do_slow = do_slow_pers
-
-        self.columns: list[str] = ["EventIDs", "Templates", "Timestamps", "Vars"]
-        if self.do_slow:
-            self.slow_persistency = SlowPersistency(self.columns)
 
     def __contains__(self, event_id: int | str) -> bool:
         return event_id in self.fast_persistency
@@ -66,15 +57,21 @@ class PersistencyStruct:
             self.templates[event_id] = template
             if event_id not in self:
                 self.fast_persistency[event_id] = EventStabilityTracker(**self.data_kwargs)
-            self[event_id].add_data(variables, timestamp=timestamp, do_preprocess=True)  # type: ignore
-
-        if self.do_slow:
-            self.slow_persistency.add(
-                [event_id, template, timestamp, json.dumps(variables).encode("utf-8")]
-            )
+            self.fast_persistency[event_id].add_data(variables, timestamp=timestamp, do_preprocess=True)
 
     def get_template(self, event_id: int | str) -> str | None:
         return self.templates.get(event_id, None)
+
+    def merge(self, other: "PersistencyStruct") -> None:
+        """Merge event branches, committing only after all trackers merge."""
+        merged: dict[int | str, EventStabilityTracker] = {}
+        for event_id, incoming in other.fast_persistency.items():
+            current = self.fast_persistency.get(event_id)
+            if current is None:
+                current = EventStabilityTracker(**self.data_kwargs)
+            merged[event_id] = current.merged(incoming)
+        self.fast_persistency.update(merged)
+        self.templates.update(other.templates)
 
     def __len__(self) -> int:
         return len(self.fast_persistency)
@@ -88,31 +85,17 @@ class PersistencyStruct:
 
         return True
 
-    def get_data(self) -> pl.DataFrame:
-        if self.do_slow:
-            self.slow_persistency.push_buffer()
-            return self.slow_persistency.load()
-        return pl.DataFrame([])
-
-    def overwrite_slow(self, df: pl.DataFrame) -> None:
-        if self.do_slow:
-            self.slow_persistency = SlowPersistency.from_dataframe(df)
-        else:
-            warnings.warn("Slow persistency was disabled.")
-
 
 class EventPersistencyBase:
     """Event Persistency without lock protection."""
+
     def __init__(
         self,
-        do_slow_per: bool = True,
         variable_blacklist: Optional[List[str | int]] = ["Content"],
         *,
         event_data_kwargs: Optional[dict[str, Any]] = None,
     ):
-        self.event_struct = PersistencyStruct(
-            event_data_kwargs=event_data_kwargs, do_slow_pers=do_slow_per
-        )
+        self.event_struct = PersistencyStruct(event_data_kwargs=event_data_kwargs)
 
         self.events_seen: set[int | str] = set()
         self.variable_blacklist = variable_blacklist or []

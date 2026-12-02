@@ -95,18 +95,18 @@ class FedOperations:
     # ---- Implemented by CoreComponent -----------------------------------------------------------
 
     def from_binary(self, binary: bytes) -> object:
-        """Reconstruct a component from serialized bytes."""
-        warnings.warn(f"Binary deserialization is unavailable for input {binary!r}.")
+        """Construct an instance and load its binary state."""
+        warnings.warn(f"From binary not implemented, return None for {binary!r}")
         return None
 
-    # ---- Implemented by the components ----------------------------------------------------------
+    # ---- Implemented by federated components ----------------------------------------------------
     def to_binary(self) -> bytes | None:
         warnings.warn("Binary serialization is unavailable for this component.")
         return None
 
     def load_binary(self, binary: bytes) -> None:
-        """Update this component from serialized bytes."""
-        warnings.warn(f"Binary loading is unavailable for input {binary!r}.")
+        """Restore binary state into the current instance."""
+        warnings.warn(f"Load binary not implemented, return None for {binary!r}")
 
     def aggregate_strategy(self, components: set["FedOperations"]) -> None:
         """Define how to aggregate the given components."""

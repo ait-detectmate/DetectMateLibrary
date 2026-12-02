@@ -4,7 +4,7 @@ import json
 import signal
 import threading
 import zipfile
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -12,9 +12,13 @@ from typing import Any, Callable
 import fsspec
 
 from detectmatelibrary.utils.persistency.data_structures.base import EventDataset
+from detectmatelibrary.utils.persistency.basic_persistency import PersistencyStruct
 from detectmatelibrary.utils.persistency.data_structures.trackers import (
     EventTracker,
     EventStabilityTracker,
+)
+from detectmatelibrary.utils.persistency.data_structures.trackers.stability.stability_tracker import (
+    restore_tracker_options,
 )
 from detectmatelibrary.utils.persistency.event_persistency import EventPersistency
 from detectmatelibrary.tools.logging import logger
@@ -109,6 +113,23 @@ class PersistencySaveError(Exception):
     """Raised when writing persisted state fails."""
 
 
+def _load_event_struct(
+    fs: Any, root: str, metadata: dict[str, Any], data_kwargs: dict[str, Any]
+) -> PersistencyStruct:
+    event_struct = PersistencyStruct(event_data_kwargs=data_kwargs)
+    event_struct.templates = {
+        _coerce_event_id(k): v for k, v in metadata["event_templates"].items()
+    }
+    for event_id_str, backend_name in metadata["event_backends"].items():
+        event_id = _coerce_event_id(event_id_str)
+        ext = metadata["event_extensions"][event_id_str]
+        with fs.open(f"{root}/events/{event_id_str}.{ext}", "rb") as f:
+            data = f.read()
+        backend_cls = _get_backend_cls(backend_name)
+        event_struct.fast_persistency[event_id] = backend_cls.load(data, **data_kwargs)  # type: ignore
+    return event_struct
+
+
 def _load(ep: EventPersistency, fs: Any, root: str) -> None:
     meta_path = f"{root}/metadata.json"
     if not fs.exists(meta_path):
@@ -119,26 +140,15 @@ def _load(ep: EventPersistency, fs: Any, root: str) -> None:
         with fs.open(meta_path, "r") as f:
             metadata = json.load(f)
 
-        ep.event_struct.fast_persistency = {}
-        ep.event_struct.templates = {}
-
-        ep.events_seen = set(metadata["events_seen"])
-        ep.event_struct.templates = {
-            _coerce_event_id(k): v for k, v in metadata["event_templates"].items()
-        }
-        global_kwargs = metadata.get("event_data_kwargs", {})
-        ep.event_struct.data_kwargs = global_kwargs
-
-        for event_id_str, backend_name in metadata["event_backends"].items():
-            event_id = _coerce_event_id(event_id_str)
-            ext = metadata["event_extensions"][event_id_str]
-            file_path = f"{root}/events/{event_id_str}.{ext}"
-            with fs.open(file_path, "rb") as f:
-                data = f.read()
-            backend_cls = _get_backend_cls(backend_name)
-            ep.event_struct.fast_persistency[event_id] = backend_cls.load(
-                data, **global_kwargs
-            )  # type: ignore
+        # Retain runtime options such as the detector's variable converter.
+        data_kwargs = restore_tracker_options({
+            **ep.event_struct.data_kwargs,
+            **metadata.get("event_data_kwargs", {}),
+        })
+        events_seen = set(metadata["events_seen"])
+        ep.event_struct = _load_event_struct(fs, root, metadata, data_kwargs)
+        ep.events_seen = events_seen
+        ep._federation_round = None
 
     except PersistencyLoadError:
         raise
@@ -157,15 +167,11 @@ def _save_to_bytes(ep: EventPersistency) -> bytes:
 
 def _load_from_bytes(ep: EventPersistency, data: bytes) -> None:
     """Restore EP state from a zip archive in memory."""
-    # reusing the same _save logic with an in-memory filesystem to avoid code duplication
-    from fsspec.implementations.memory import MemoryFileSystem
-    mem_fs = MemoryFileSystem()
-    root = "s"
-    mem_fs.makedirs(f"{root}/events", exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        for name in zf.namelist():
-            mem_fs.pipe(f"{root}/{name}", zf.read(name))
-    _load(ep, mem_fs, root)
+    try:
+        with closing(fsspec.filesystem("zip", fo=io.BytesIO(data), skip_instance_cache=True)) as fs:
+            _load(ep, fs, "")
+    except zipfile.BadZipFile as exc:
+        raise PersistencyLoadError("Persisted state must be a ZIP archive") from exc
 
 
 @dataclass

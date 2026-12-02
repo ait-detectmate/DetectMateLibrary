@@ -7,7 +7,7 @@ from detectmatelibrary.utils.aux import get_timestamp
 from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 
 from typing import Dict, List, Optional, Any
-from typing_extensions import override
+from typing_extensions import Self, override
 from pydantic import Field
 
 from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
@@ -121,7 +121,5 @@ class CoreDetector(CoreComponent[ParserSchema, DetectorSchema]):
         pass
 
     @override
-    def from_binary(self, binary: bytes) -> "CoreDetector":
-        new = type(self)(name=self.name, config=self.config)
-        new.load_binary(binary)
-        return new
+    def _new_for_binary(self) -> Self:
+        return type(self)(name=self.name, config=self.config)

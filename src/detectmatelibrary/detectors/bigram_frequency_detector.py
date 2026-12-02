@@ -1,3 +1,4 @@
+from collections import Counter
 from typing import Any, Dict, Optional, cast
 
 from pydantic import Field
@@ -11,7 +12,6 @@ from detectmatelibrary.bases.base_detectors import (
 )
 from detectmatelibrary.schemas import ParserSchema
 from detectmatelibrary.constants import GLOBAL_EVENT_ID, DEFAULT_FREQUENCIES
-import warnings
 
 _DEFAULT_FREQ: dict[str, dict[str, int]] | None = None
 _DEFAULT_TOTAL_FREQ: dict[str, int] | None = None
@@ -114,6 +114,35 @@ class BigramFrequencyDetector(VariableDetector):
                 total_freq[first] = total_freq.get(first, 0) + 1
         tracker.unique_set.add(value)
         tracker.change_series.append(change)
+
+    @staticmethod
+    def merge_tracker_state(tracker: SingleStabilityTracker, other: SingleStabilityTracker) -> None:
+        """Add the frequency tables already learned by each detector."""
+        tracker.unique_set.update(other.unique_set)
+        for first, counts in other.extra_state.get("freq", {}).items():
+            row = tracker.extra_state.setdefault("freq", {}).setdefault(first, {})
+            for second, count in counts.items():
+                row[second] = row.get(second, 0) + count
+
+        for first, count in other.extra_state.get("total_freq", {}).items():
+            totals = tracker.extra_state.setdefault("total_freq", {})
+            totals[first] = totals.get(first, 0) + count
+
+    @staticmethod
+    def tracker_state_changes(
+        tracker: SingleStabilityTracker, previous: SingleStabilityTracker
+    ) -> Dict[str, Any]:
+        """Return the frequency counts added since a previous snapshot."""
+        earlier = previous.extra_state.get("freq", {})
+        freq = {}
+        for first, row in tracker.extra_state.get("freq", {}).items():
+            added = Counter(row) - Counter(earlier.get(first, {}))
+            if added:
+                freq[first] = dict(added)
+        total = Counter(tracker.extra_state.get("total_freq", {})) - Counter(
+            previous.extra_state.get("total_freq", {})
+        )
+        return {"freq": freq, "total_freq": dict(total)} if freq or total else {}
 
     def _event_data_kwargs(self) -> Optional[Dict[str, Any]]:
         return self._stability_kwargs()
@@ -239,10 +268,3 @@ class BigramFrequencyDetector(VariableDetector):
                 )
                 anomaly = True
         return 1.0 if anomaly else 0.0
-
-    def to_binary(self) -> bytes:
-        warnings.warn("Diasbale for now")
-        return bytes()
-
-    def from_binary(self, binary: bytes) -> None:  # type: ignore
-        warnings.warn("Diasbale for now")

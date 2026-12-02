@@ -89,7 +89,11 @@ class Component(CoreComponent):
         pass
 
     def from_binary(self, binary: bytes) -> object:
-        """(Federation only) fill it to be compatible with federation ops."""
+        """Construct a new component and load its binary state."""
+        pass
+
+    def load_binary(self, binary: bytes) -> None:
+        """Restore binary state into this component."""
         pass
 
     def aggregate_strategy(self, components: set["FedOperations"]) -> None:

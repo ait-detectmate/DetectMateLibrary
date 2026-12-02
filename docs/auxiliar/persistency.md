@@ -81,6 +81,24 @@ Common methods:
 --8<-- "docs/examples/others/persistency.py:example_2"
 ```
 
+### Merging tracker state
+
+`target.combine(source)` updates and returns `target`. It copies branches found
+only in `source` and merges matching trackers by event ID and variable name.
+It also combines the observed event IDs, including events with no variables.
+When both stores have a template for an event, the source template wins.
+
+Matching trackers combine their known values, using the outer extrema for value
+ranges and adding counts for bigram frequency tables. Change histories and
+timestamps are appended in merge order. Each history keeps the changes recorded
+within its original stream. Merging state leaves the ingest counter at its
+current value.
+
+Federated aggregation copies the merged model into each participant's existing
+store. This keeps local training and periodic saves tied to their own detector.
+Each participant tracks contributions from prior local rounds. Loading a saved
+snapshot starts a new contribution history for that store.
+
 ### Available backends
 
 | Class | Use when |
@@ -125,12 +143,12 @@ taking a manual snapshot), use the standalone functions directly:
 --8<-- "docs/examples/others/persistency.py:example_5"
 ```
 
-`save` writes the same format as `PersistencySaver` and resets
-`ep._events_since_save`. When called without a path it returns the state as a
-zip archive in memory. `load` accepts either a path string or the bytes
-returned by `save`; it raises `PersistencyLoadError` if no state exists at the
-path, restores `event_data_class` and `event_data_kwargs` from metadata, and
-clears any existing state in `ep` before loading.
+`save` writes the same format as `PersistencySaver`. A call without a path
+returns the state as a ZIP archive in memory. `load` accepts either a path
+string or the bytes returned by `save`. It restores the event trackers and
+their saved settings, keeps runtime options such as the variable converter,
+and replaces the existing state in `ep` after the snapshot loads. A missing
+snapshot or invalid ZIP archive raises `PersistencyLoadError`.
 
 Both functions are **not thread-safe** when called concurrently with a running
 `PersistencySaver` on the same `ep`. Use the detector-level wrappers below
@@ -146,9 +164,8 @@ the methods on the detector object directly, with no need to access
 --8<-- "docs/examples/others/persistency.py:example_6"
 ```
 
-Both methods are thread-safe: they hold the saver lock while a
-`PersistencySaver` is running. Only tracker detectors have state; on any other
-component `export_state()` returns `None` and `import_state()` does nothing.
+Both methods hold the event store's lock while accessing state. Tracker
+detectors provide these state operations through `TrackerDetector`.
 
 ### Storage backends (fsspec)
 
@@ -182,8 +199,8 @@ use, and `self.auto_conf_persistency`, the configure-phase store. Override
 
 Rebuild fields derived from the stores (a count vector, a window length) in
 `_sync_from_state()`. `TrackerDetector` calls it at the end of `__init__`
-(after a possible `auto_load`), after `import_state()`, on the detector
-`from_binary()` returns, and on every component after `aggregate_strategy()`.
+(after a possible `auto_load`), after `import_state()` or `load_binary()`, and
+on every component after `aggregate_strategy()`.
 The first call runs inside `TrackerDetector.__init__`, so anything it reads or
 writes must exist before `super().__init__()` returns: declare it as a class
 attribute or assign it before the call.

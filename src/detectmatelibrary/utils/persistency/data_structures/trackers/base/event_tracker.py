@@ -1,7 +1,8 @@
 """Event data structure that tracks variable behaviors over time/events."""
 
 import importlib
-from typing import Any, Callable, Dict, Type
+from copy import copy
+from typing import Any, Callable, Dict, Self, Type
 
 import msgpack
 
@@ -42,6 +43,29 @@ class EventTracker(EventDataset):
     def to_data(self, raw_data: Dict[str, Any]) -> Any:
         """Transform raw data into the format expected by the tracker."""
         return self.converter_function(raw_data)
+
+    def merged(self, other: "EventTracker") -> Self:
+        """Return this event tracker with the merged feature branches."""
+        result = copy(self)
+        result.multi_tracker = self.multi_tracker.merged(other.multi_tracker)
+        return result
+
+    def changes_since(self, previous: "EventTracker | None") -> Self | None:
+        """Copy the feature state added since a previous snapshot."""
+        earlier = previous.get_data() if previous is not None else {}
+        updates = {}
+        for name, tracker in self.get_data().items():
+            baseline = earlier.get(name)
+            change = tracker.copy() if baseline is None else tracker.changes_since(baseline)
+            if change is not None:
+                updates[name] = change
+        if previous is not None and not updates:
+            return None
+
+        result = copy(self)
+        result.multi_tracker = copy(self.multi_tracker)
+        result.multi_tracker.single_trackers = updates
+        return result
 
     def dump(self) -> bytes:
         """Serialize full tracker state to MessagePack bytes.
