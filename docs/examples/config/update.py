@@ -8,6 +8,7 @@ from detectmatelibrary.detectors.new_value_combo_detector import (
 )
 from detectmatelibrary.detectors.deeplog_detector import DeeplogDetectorConfig
 from detectmatelibrary.detectors.ecvc_detector import ECVCDetectorConfig
+from detectmatelibrary.detectors.event_correlation_detector import EventCorrelationDetectorConfig
 from detectmatelibrary.detectors.event_sequence_detector import EventSequenceDetectorConfig
 from detectmatelibrary.detectors.logbert_detector import LogBertDetectorConfig
 from detectmatelibrary.detectors.new_event_detector import NewEventDetectorConfig
@@ -263,6 +264,11 @@ DETECTOR_DOCS: list[tuple[CoreConfig, type[CoreConfig], str]] = [
     ),
     (DeeplogDetectorConfig(), DeepLearningDetectorConfig, "docs/detectors/deeplog.md"),
     (ECVCDetectorConfig(), TrackerDetectorConfig, "docs/detectors/ecvc_detector.md"),
+    (
+        EventCorrelationDetectorConfig(),
+        TrackerDetectorConfig,
+        "docs/detectors/event_correlation.md",
+    ),
     (
         EventSequenceDetectorConfig(),
         TrackerDetectorConfig,
