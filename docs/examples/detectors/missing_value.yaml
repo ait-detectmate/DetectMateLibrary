@@ -1,0 +1,15 @@
+detectors:
+  SilentHostDetector:
+    method_type: missing_value_detector
+    auto_config: false          # we pick the variables ourselves (see `events`)
+    params:
+      data_use_training: 4      # learn from the first 4 logs, then detect
+      default_interval: 90      # report a host not seen for more than 90 s of log time
+      realert_interval: 3600    # report a host that is still missing again after an hour
+      combine_values: false     # track the field on its own (default true: an instance's fields as one tuple)
+    events:
+      0:                        # EventID: "backup finished on <*>"
+        backup:                 # instance name, free to choose
+          variables:
+            - pos: 0            # first <*> in the template
+              name: host
