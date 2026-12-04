@@ -1,3 +1,4 @@
+from detectmatelibrary.helper import from_to
 from detectmatelibrary.helper.from_to import From, To, FromTo
 from detectmatelibrary._testutils.dummy_detector import DummyDetector
 from detectmatelibrary._testutils.dummy_parser import DummyParser
@@ -6,6 +7,7 @@ from tests.test_data import AUDIT_TEMPLATES, DUMMY_TXT_PATH, DUMMY_TXT_PATH2, DU
 import detectmatelibrary.schemas as sc
 import detectmateperformance as dmp
 import polars as pl
+import itertools
 import json
 import yaml
 import os
@@ -270,6 +272,36 @@ class TestCaseFrom:
         )
         parsed = next(gen)
         assert parsed["template"] == "hi"
+
+    def test_frompolars_lazy_stops_after_last_row(self):
+        table = pl.LazyFrame({
+            "Type": ["A", "B"],
+            "Content": ["hello there", "general kenobi"],
+            "ParamList": [["a", "b"], ["c", "d"]],
+            "Templates": ["hello <*>", "<*> kenobi"],
+            "EventIDs": [0, 1]
+        })
+        gen = From.polars(DummyDetector(), df=table, do_process=False)
+
+        # islice bounds the read, so a generator that never ends fails here instead of hanging
+        parsed = list(itertools.islice(gen, 10))
+        assert [p["log"] for p in parsed] == ["hello there", "general kenobi"]
+
+    def test_frompolars_lazy_log_ids_across_batches(self, monkeypatch):
+        monkeypatch.setattr(from_to, "_LAZYFRAME_BATCH_SIZE", 2)
+        table = pl.LazyFrame({
+            "Type": ["A", "B", "C"],
+            "Content": ["hello there", "general kenobi", "you are a bold one"],
+            "ParamList": [["a"], ["b"], ["c"]],
+            "Templates": ["hello <*>", "<*> kenobi", "you are a <*> one"],
+            "EventIDs": [0, 1, 2]
+        })
+        gen = From.polars(DummyDetector(), df=table, do_process=False)
+
+        parsed = list(itertools.islice(gen, 10))
+        assert [p["log"] for p in parsed] == ["hello there", "general kenobi", "you are a bold one"]
+        assert [p["logID"] for p in parsed] == ["0", "1", "2"]
+        assert [p["headerVariables"] for p in parsed] == [{"Type": "A"}, {"Type": "B"}, {"Type": "C"}]
 
     def test_frompolars_rename(self):
         table = pl.DataFrame({
