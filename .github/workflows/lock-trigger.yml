@@ -1,0 +1,16 @@
+name: Lock trigger
+
+# Starts the DetectMateWorkspace lock advance after every push to development.
+# The token comes from the lock-trigger environment, which only development can use.
+on:
+  push:
+    branches: [development]
+
+permissions: {}
+
+jobs:
+  trigger:
+    if: github.repository_owner == 'ait-detectmate'
+    uses: ait-detectmate/DetectMateWorkspace/.github/workflows/trigger-advance.yml@main
+    secrets:
+      LOCK_APP_PRIVATE_KEY: ${{ secrets.LOCK_APP_PRIVATE_KEY }}
