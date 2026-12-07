@@ -95,6 +95,8 @@ Additional documentation:
 
 Open a pull request on GitHub and target `ait-detectmate/DetectMateLibrary`.
 
+Every pull request also runs the Ecosystem check, which tests it together with the other DetectMate repos, the DetectMateService tests included; see [Cross-repo checks](development.md#cross-repo-checks).
+
 After the pull request merges into `development`, continue to step 8. To address review feedback, make the requested changes and squash the follow-up commits before pushing.
 
 ```console title="Rebase head again"
