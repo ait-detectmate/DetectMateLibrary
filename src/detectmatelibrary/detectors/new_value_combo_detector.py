@@ -115,16 +115,6 @@ class NewValueComboDetector(VariableDetector):
     def _auto_conf_kwargs(self) -> Optional[Dict[str, Any]]:
         return None  # first-pass auto-config tracks individual variables
 
-    def _sync_from_state(self) -> None:
-        super()._sync_from_state()
-        # a saved state keeps only the JSON-serializable tracker kwargs, so
-        # after loading, the converter that builds the combinations is set again
-        kwargs = self._event_data_kwargs()
-        if kwargs:
-            self.persistency.event_struct.data_kwargs.update(kwargs)
-            for event_tracker in self.persistency.get_events_data().values():
-                event_tracker.converter_function = kwargs["converter_function"]
-
     def _prepare_variables(
         self, variables: Dict[str, Any], stage: str
     ) -> Dict[str, Any]:

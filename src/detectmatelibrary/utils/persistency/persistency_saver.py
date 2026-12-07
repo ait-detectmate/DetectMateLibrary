@@ -126,7 +126,8 @@ def _load(ep: EventPersistency, fs: Any, root: str) -> None:
         ep.event_struct.templates = {
             _coerce_event_id(k): v for k, v in metadata["event_templates"].items()
         }
-        global_kwargs = metadata.get("event_data_kwargs", {})
+        # Keep the live tracker arguments a save drops, such as converter_function; saved ones win.
+        global_kwargs = {**ep.event_struct.data_kwargs, **metadata.get("event_data_kwargs", {})}
         ep.event_struct.data_kwargs = global_kwargs
 
         for event_id_str, backend_name in metadata["event_backends"].items():

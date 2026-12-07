@@ -1042,8 +1042,8 @@ class TestNewValueComboDetectorAllCombos:
 
 class TestNewValueComboDetectorLoadedState:
     """A detector loaded from a saved state keeps learning combinations: the
-    saved state holds only the JSON-serializable tracker arguments, so the
-    combination converter is set again after loading."""
+    saved state holds only the JSON-serializable tracker arguments, and loading
+    keeps the detector's combination converter, whichever way it loads."""
 
     @staticmethod
     def _detector(persist=None):
@@ -1064,7 +1064,7 @@ class TestNewValueComboDetectorLoadedState:
             entry["persist"] = persist
         return NewValueComboDetector(name="Loaded", config={"detectors": {"Loaded": entry}})
 
-    @pytest.mark.parametrize("load", ["import_state", "auto_load"])
+    @pytest.mark.parametrize("load", ["import_state", "auto_load", "saver_load"])
     def test_combos_learned_after_loading_are_known(self, load):
         record = TestNewValueComboDetectorAllCombos._record
         path = f"memory://nvcd_loaded/{load}"
@@ -1076,8 +1076,11 @@ class TestNewValueComboDetectorLoadedState:
         if load == "import_state":
             detector = self._detector()
             detector.import_state(state)
-        else:
+        elif load == "auto_load":
             detector = self._detector(persist={"path": path, "auto_load": True})
+        else:  # as DetectMateService's POST /persistency/load
+            detector = self._detector(persist={"path": path})
+            detector.saver.load()
 
         with detector:
             # new combinations of two known events, and an event first seen after loading
