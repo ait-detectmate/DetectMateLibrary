@@ -701,6 +701,36 @@ class TestMissingValueDetectorAutoConfig:
         instances = detector.config.events[1].instances.values()
         assert {name for instance in instances for name in instance.get_all()} == {"Host", "Service"}
 
+    def test_each_picked_variable_is_monitored_on_its_own(self):
+        """The configure phase rates each variable on its own, so each picked
+        variable gets an instance of its own: a value that stops is reported,
+        a pair of values that stops is not."""
+        config = MissingValueDetectorConfig(default_interval=10, data_use_configure=40, data_use_training=40)
+        detector = MissingValueDetector(config=config)
+
+        def pair_log(i, user, host):
+            log = _log(3000 + i, user, log_id=str(i))
+            log["headerVariables"]["Host"] = host
+            return log
+
+        alerts = []
+        for i in range(115):
+            if i < 80:  # configuration and training: every pair of the two users and hosts
+                user, host = ("alice", "bob")[i % 2], ("web-1", "web-2")[i // 2 % 2]
+            elif i < 100:  # alice only on web-1 and bob only on web-2: two pairs stop
+                user, host = ("alice", "web-1") if i % 2 == 0 else ("bob", "web-2")
+            else:  # bob and web-2 stop
+                user, host = "alice", "web-1"
+            if (alert := detector.process(pair_log(i, user, host))) is not None:
+                alerts.append((3000 + i, dict(alert["alertDetails"])))
+
+        instances = detector.config.events[1].instances.values()
+        assert sorted(tuple(instance.get_all()) for instance in instances) == [("Host",), ("User",)]
+        assert alerts == [(3110, {
+            "EventID 1 - ('User',)": "Missing value: ('bob',) overdue 1s (interval 10)",
+            "EventID 1 - ('Host',)": "Missing value: ('web-2',) overdue 1s (interval 10)",
+        })]
+
 
 def _howto_logs():
     """The 43 logs of AMiner's HowTo: alice at 20:28:01, 03, 05 and 07 (UTC),

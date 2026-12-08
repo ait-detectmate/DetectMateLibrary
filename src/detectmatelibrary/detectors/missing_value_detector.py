@@ -267,7 +267,8 @@ class MissingValueDetector(VariableDetector):
             static = tracker.get_features_by_classification("STATIC") if auto.use_static_vars else []
             static = [name for name in static if not trackers[name].extra_state.get("outages")]
             if stable or static:
-                variables[event_id] = stable + static
+                # one instance per variable, as rated: a tuple of one with combine_values
+                variables[event_id] = [(name,) for name in stable + static]
 
         self.config.events = generate_events_config(variables, self.name)
         self.config.auto_config = False
