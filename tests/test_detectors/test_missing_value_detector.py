@@ -11,7 +11,7 @@ This module tests the MissingValueDetector implementation including:
 - Parity with the AMiner MissingMatchPathValueDetector on its own examples
 - Where it deliberately differs from AMiner
 """
-from detectmatelibrary.bases.base_detectors import PersistConfig
+from detectmatelibrary.bases.base_detectors import PersistConfig, SingleStabilityTracker
 from detectmatelibrary.detectors.missing_value_detector import (
     MissingValueDetector,
     MissingValueDetectorConfig,
@@ -596,6 +596,110 @@ class TestMissingValueDetectorAutoConfig:
         assert alerts == [
             (3090, {"EventID 1 - ('Host',)": "Missing value: ('web-2',) overdue 1s (interval 10)"})
         ]
+
+    def test_signal_flags_values_going_missing_and_coming_back(self):
+        """The change signal on its own: a step is a change when its value is
+        new or comes back after more than default_interval, or when another
+        value goes missing at it; unique_set keeps the raw values."""
+        detector = MissingValueDetector(config=MissingValueDetectorConfig(default_interval=10))
+        tracker = SingleStabilityTracker()
+        steps = [
+            (100, "a"),  # new
+            (105, "a"),  # back within default_interval
+            (106, "b"),  # new
+            (110, "b"),
+            (118, "b"),  # a unseen for 13s: goes missing here
+            (120, "a"),  # back from missing
+            (125, "a"),
+            (140, "a"),  # back after 15s, and b goes missing
+        ]
+        for log_time, value in steps:
+            detector.add_value(tracker, (value, log_time))
+        assert list(tracker.change_series) == [True, False, True, False, True, True, False, True]
+        assert tracker.unique_set == {"a", "b"}
+        assert tracker.extra_state["outages"] == 3
+
+    def test_signal_counts_a_single_value_coming_back_late(self):
+        """A variable with one value has no other value to notice its gap: its
+        return after more than default_interval counts as the outage."""
+        detector = MissingValueDetector(config=MissingValueDetectorConfig(default_interval=10))
+        tracker = SingleStabilityTracker()
+        for log_time in (100, 108, 120):  # back after 8s, then after 12s
+            detector.add_value(tracker, ("root", log_time))
+        assert list(tracker.change_series) == [True, False, True]
+        assert tracker.extra_state["outages"] == 1
+
+    def test_signal_counts_each_outage_once_with_many_values(self):
+        """A new value every second: each goes missing exactly once."""
+        detector = MissingValueDetector(config=MissingValueDetectorConfig(default_interval=10))
+        tracker = SingleStabilityTracker()
+        for i in range(1000):
+            detector.add_value(tracker, (str(i), 1000 + i))
+        assert list(tracker.change_series) == [True] * 1000
+        assert len(tracker.unique_set) == 1000
+        assert tracker.extra_state["outages"] == 989  # all but the 11 seen in the last 10s
+
+    def test_signal_changes_nothing_on_an_older_log(self):
+        """A log older than a value's last sighting changes nothing, as in
+        detection: another value's gap is still noticed in time, and a missing
+        value does not come back."""
+        detector = MissingValueDetector(config=MissingValueDetectorConfig(default_interval=10))
+        tracker = SingleStabilityTracker()
+        steps = [
+            (100, "a"),  # new
+            (110, "b"),  # new
+            (95, "a"),  # older log of a
+            (112, "c"),  # new, and a unseen for 12s: goes missing here
+            (113, "b"),
+            (96, "a"),  # older log of a, which is missing
+            (120, "b"),
+        ]
+        for log_time, value in steps:
+            detector.add_value(tracker, (value, log_time))
+        assert list(tracker.change_series) == [True, True, False, True, False, False, False]
+        assert list(tracker.extra_state["missing"]) == ["a"]
+        assert tracker.extra_state["outages"] == 1
+
+    def test_configure_skips_logs_without_time(self):
+        """Logs without a readable Time take no part in the configure phase, as
+        in training and detection."""
+        detector = MissingValueDetector(config=MissingValueDetectorConfig(default_interval=10))
+        detector.configure(_log(3000, "alice"))
+        detector.configure(_log("", "alice"))
+        tracker = detector.auto_conf_persistency.get_events_data()[1].get_data()["User"]
+        assert len(tracker.change_series) == 1
+
+    def test_empty_configuration_warns(self, caplog):
+        """A configure phase that picks nothing warns, as in the base class."""
+        detector = MissingValueDetector()
+        with caplog.at_level(logging.WARNING):
+            detector.set_configuration()
+        assert any("empty configuration" in r.message for r in caplog.records)
+
+    def test_configure_phase_picks_variables_whose_values_keep_coming_back(self):
+        """Five fields through process(): picked are two values and one value
+        that keep coming back within default_interval; left out are a new value
+        on every log, and two values and one value that sometimes come back
+        later."""
+        config = MissingValueDetectorConfig(
+            default_interval=10, combine_values=False, data_use_configure=200, data_use_training=200
+        )
+        detector = MissingValueDetector(config=config)
+        for i in range(201):  # 200 logs configure, the next one ends the phase
+            log = _log(3000 + i, log_id=str(i))
+            log["headerVariables"].update({
+                "Host": "web-1" if i % 2 == 0 else "web-2",  # two values, back every 2s
+                "Pid": str(1000 + i),  # a new value on every log
+                "Level": "WARN" if i % 20 in (5, 13) else "INFO",  # WARN back after 8s, then 12s
+                "Service": "sshd",  # a single value on every log
+            })
+            if i % 20 in (2, 10):
+                log["headerVariables"]["User"] = "root"  # a single value, back after 8s, then 12s
+            detector.process(log)
+
+        assert detector.config.auto_config is False
+        instances = detector.config.events[1].instances.values()
+        assert {name for instance in instances for name in instance.get_all()} == {"Host", "Service"}
 
 
 def _howto_logs():

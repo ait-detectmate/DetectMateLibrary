@@ -1,3 +1,4 @@
+from detectmatelibrary.common._config import generate_events_config
 from detectmatelibrary.common._config._compile import get_global_variables, get_instance_variables
 from detectmatelibrary.bases.base_detectors import (
     SingleStabilityTracker, VariableDetector, VariableDetectorConfig
@@ -7,6 +8,7 @@ from detectmatelibrary.constants import GLOBAL_EVENT_ID
 from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 from detectmatelibrary.tools.logging import logger
 
+from collections import OrderedDict
 from contextlib import nullcontext
 from typing import Any, ContextManager, Dict, List, Optional, Tuple, cast
 
@@ -80,7 +82,9 @@ class MissingValueDetector(VariableDetector):
         return {"converter_function": get_combo} if self.config.combine_values else None
 
     def _auto_conf_kwargs(self) -> Optional[Dict[str, Any]]:
-        return None  # the configure phase classifies individual variables
+        # the configure phase classifies individual variables, with the
+        # present/missing signal of add_value()
+        return self._stability_kwargs()
 
     def _sync_from_state(self) -> None:
         super()._sync_from_state()
@@ -192,6 +196,87 @@ class MissingValueDetector(VariableDetector):
                             f"Missing value: {value!r} overdue {overdue}s (interval {interval})"
                         )
         return found
+
+    # ---- auto-configuration -------------------------------------------------
+
+    def add_value(self, tracker: SingleStabilityTracker, value: Any) -> None:
+        """Add a value to the tracker (present/missing semantics).
+
+        ``value`` is ``(value, log time)``, as ``configure()`` passes it. As
+        in detection, a value is missing once it has not been seen for more
+        than default_interval seconds of log time, and an older log does not
+        move a last-seen time back. A step is a change when its value is new
+        or comes back from missing, or when another value of the variable
+        goes missing at it; ``outages`` counts each time a value went missing.
+        """
+        value, log_time = value
+        interval = self.config.default_interval
+        state = tracker.extra_state
+        # values not missing, with the log time they were last seen, in the
+        # order they were seen: oldest first while the logs come in time order
+        present: "OrderedDict[Any, int]" = state.setdefault("present", OrderedDict())
+        missing: Dict[Any, int] = state.setdefault("missing", {})
+        last_seen = present.get(value, missing.get(value))
+        if last_seen is not None and log_time <= last_seen:
+            tracker.change_series.append(False)  # an older log changes nothing
+            return
+        now = state["latest"] = max(state.get("latest", log_time), log_time)
+        change = value not in tracker.unique_set
+        if value in missing:
+            change = True
+            del missing[value]
+        elif last_seen is not None:
+            del present[value]
+            if log_time - last_seen > interval:  # back after a gap no step of the variable noticed
+                change = True
+                state["outages"] = state.get("outages", 0) + 1
+        present[value] = log_time
+        while present:
+            oldest = next(iter(present))
+            if now - present[oldest] <= interval:
+                break
+            missing[oldest] = present.pop(oldest)
+            state["outages"] = state.get("outages", 0) + 1
+            change = True
+        tracker.unique_set.add(value)
+        tracker.change_series.append(change)
+
+    def configure(self, input_: ParserSchema) -> None:  # type: ignore
+        log_time = self._log_time(input_)
+        if log_time <= 0:
+            return
+        # as VariableDetector.configure, but every value comes with its log
+        # time: the add_value() hook gets no time of its own
+        self.auto_conf_persistency.ingest_event(
+            event_id=input_["eventID"],
+            event_template=input_["template"],
+            variables=[(value, log_time) for value in input_["variables"]],
+            named_variables={name: (value, log_time) for name, value in input_["headerVariables"].items()},
+            timestamp=self._timestamps.read(input_),
+        )
+
+    def set_configuration(self) -> None:
+        """As VariableDetector.set_configuration, but a variable with a single
+        value is picked only if that value always came back within
+        default_interval: STATIC is decided before the changes are looked at."""
+        variables: Dict[Any, Any] = {}
+        auto = self.config.auto_config_params
+        for event_id, tracker in self.auto_conf_persistency.get_events_data().items():
+            trackers = cast(Dict[Any, SingleStabilityTracker], tracker.get_data())
+            stable = tracker.get_features_by_classification("STABLE") if auto.use_stable_vars else []
+            static = tracker.get_features_by_classification("STATIC") if auto.use_static_vars else []
+            static = [name for name in static if not trackers[name].extra_state.get("outages")]
+            if stable or static:
+                variables[event_id] = stable + static
+
+        self.config.events = generate_events_config(variables, self.name)
+        self.config.auto_config = False
+        if not self.config.events.events:
+            logger.warning(
+                f"[{self.name}] auto_config=True generated an empty configuration. "
+                "No stable variables were found in configure-phase data. "
+                "The detector will produce no alerts."
+            )
 
     # ---- lifecycle (overrides base: every log checks all learned values) ----
 

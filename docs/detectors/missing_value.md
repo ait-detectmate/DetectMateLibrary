@@ -15,7 +15,7 @@ Input and output schemas in the pipeline
 
 | Learns from training data | Auto-configuration | Needs `events` | Federation |
 |---|---|---|---|
-| ✅ | ✅ picks the variables to monitor | ✅ unless `auto_config: true` | ✅ (learned values only) |
+| ✅ | ✅ picks the variables whose values keep coming back | ✅ unless `auto_config: true` | ✅ (learned values only) |
 
 ## Description
 
@@ -24,6 +24,12 @@ For each monitored field, this detector keeps the values observed during trainin
 With `combine_values: true` (the default), the variables of an instance are tracked together, as one tuple of values, as in the [New Value Combo Detector](combo.md), and each `global` instance is a tuple of its own: the tuple counts as seen only on a log that has all of them. With `false`, each variable is tracked on its own, as in the [New Value Detector](new_value.md).
 
 Time is the log time from the parser's `Time` header variable, in whole seconds, not the clock, so nothing is reported while no log arrives. Logs without a readable `Time` are skipped. The last-seen and realert times are part of the saved state (`persist`, `export_state`), so after a restart the first log is checked against the times saved before. Federation shares the learned values, not these times: a detector rebuilt from a federated state checks a value only once it has seen it.
+
+### Auto configuration
+
+With `auto_config: true`, the configure phase uses the detector's own check as its change signal. Each value is present or missing, as in detection: missing once it has not been seen for more than `default_interval` seconds of log time. A log where a value of a variable first appears, goes missing or comes back counts as a change, and the variables whose changes die down are monitored. So a variable whose values keep coming back within `default_interval`, with no new ones late in the phase, is picked, while one with a new value on every log is left out, and so is one whose values sometimes come back later than `default_interval`, since it keeps changing. A variable with a single value counts as `STATIC` however often it went missing, so it is picked only if that value always came back within `default_interval`.
+
+If the configure phase covers less than `default_interval` seconds of log time, no value can go missing in it, and only first appearances count, as in the [New Value Detector](new_value.md).
 
 ## Example
 
