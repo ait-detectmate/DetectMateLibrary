@@ -40,8 +40,9 @@ For all the examples below, we will use this code:
 Join local components with `+` and train each on its own observations. When a
 node calls `aggregate()`, every participant receives an independent copy of the
 merged model in its existing store. Later training stays local until the next
-aggregation. A local federation counts each prior contribution once when peers
-continue training or rejoin a group.
+aggregation. A federation counts each prior contribution once when peers
+continue training or rejoin a group. Tracker snapshots preserve this history
+across `import_state()` and automatic restores with `persist.auto_load`.
 
 Example 1:
 
@@ -56,6 +57,11 @@ Example 2:
 ```
 
 ## Stack later
+
+After each round, remote detectors can apply the binary returned by
+`aggregate(unstack=True)` with `load_binary()`. The next round adds their
+local updates since that published model. Without further training, repeating
+these rounds preserves the merged change history and counts.
 
 The diagram below shows the workflow:
 

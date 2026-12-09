@@ -6,6 +6,7 @@ import fsspec
 import pytest
 
 from detectmatelibrary.utils.persistency.event_persistency import EventPersistency
+from detectmatelibrary.utils.persistency.federation import aggregate_stores
 from detectmatelibrary.utils.persistency.persistency_saver import (
     PersistencySaverConfig,
     PersistencyLoadError,
@@ -561,6 +562,21 @@ class TestStandaloneSaveLoad:
         p2 = EventPersistency()
         standalone_load(p2, data)
         assert len(p2.get_event_data("E1")) == 1
+
+
+def test_invalid_federation_history_leaves_current_state_intact(tmp_path):
+    source = _make_persistency_with_data()
+    aggregate_stores(source, [EventPersistency()])
+    standalone_save(source, str(tmp_path))
+    (tmp_path / "federation.msgpack").write_bytes(b"invalid lineage")
+
+    target = EventPersistency()
+    target.ingest_event("existing", "template", variables=["original"])
+    with pytest.raises(PersistencyLoadError, match="Federation history does not match"):
+        standalone_load(target, str(tmp_path))
+
+    assert target.get_events_seen() == {"existing"}
+    assert target.get_event_data("existing")["var_0"].unique_set == {"original"}
 
 
 class TestPersistencySaverThreadSafety:

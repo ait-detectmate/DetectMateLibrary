@@ -136,12 +136,17 @@ class TestBigramFrequencyDetectorTraining:
         assert tracker.extra_state["freq"]["a"] == {"b": 1, "c": 1}
         assert tracker.extra_state["total_freq"]["a"] == 2
 
-    def test_aggregate_counts_only_new_bigrams_in_later_rounds(self):
+    @pytest.mark.parametrize("via_binary", [False, True], ids=["local", "binary"])
+    def test_aggregate_counts_only_new_bigrams_in_later_rounds(self, via_binary):
         left = BigramFrequencyDetector(name="CustomInit", config=config)
         right = BigramFrequencyDetector(name="CustomInit", config=config)
         left.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
         right.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
-        (left + right).aggregate()
+        if via_binary:
+            left.stack(right.to_binary())
+            right.load_binary(left.aggregate(unstack=True))
+        else:
+            (left + right).aggregate()
 
         left.train(sc.ParserSchema({"eventID": 1, "variables": ["ad"]}))
         right.train(sc.ParserSchema({"eventID": 1, "variables": ["ae"]}))
@@ -151,7 +156,11 @@ class TestBigramFrequencyDetectorTraining:
         assert "d" not in right_counts
         expected = {**left_counts, **right_counts}
 
-        left.aggregate()
+        if via_binary:
+            left.stack(right.to_binary())
+            right.load_binary(left.aggregate(unstack=True))
+        else:
+            left.aggregate()
 
         for detector in (left, right):
             tracker = detector.persistency.get_event_data(1)["sad"]

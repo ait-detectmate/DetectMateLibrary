@@ -1,8 +1,9 @@
-"""Merge independent event stores across local federation rounds."""
+"""Merge independent event stores across federation rounds."""
 
 from collections.abc import Iterable
 from contextlib import ExitStack
 from dataclasses import dataclass
+from uuid import uuid4
 
 from .event_persistency import EventPersistency
 
@@ -12,7 +13,7 @@ class FederationRound:
     """Read-only copies of the published model and its contributions."""
 
     model: EventPersistency
-    contributions: dict[object, EventPersistency]
+    contributions: dict[str, EventPersistency]
 
 
 def _empty_model(store: EventPersistency) -> EventPersistency:
@@ -55,7 +56,7 @@ def _merge_round(target: EventPersistency, stores: Iterable[EventPersistency]) -
 
         changes = _changes_since(store, previous.model if previous is not None else None)
         if changes.events_seen or changes.event_struct or changes.event_struct.templates:
-            contributions[object()] = changes
+            contributions[uuid4().hex] = changes
             if store is not target:
                 merged.combine(changes)
 

@@ -96,8 +96,10 @@ current value.
 
 Federated aggregation copies the merged model into each participant's existing
 store. This keeps local training and periodic saves tied to their own detector.
-Each participant tracks contributions from prior local rounds. Loading a saved
-snapshot starts a new contribution history for that store.
+Snapshots of a federated store include the last published model and its
+contributions. When the store rejoins, aggregation adds missing contributions
+from prior rounds and local updates since that published model. A snapshot
+without federation history still loads and joins as an independent model.
 
 ### Available backends
 
