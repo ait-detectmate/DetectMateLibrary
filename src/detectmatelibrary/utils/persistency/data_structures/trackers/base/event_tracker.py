@@ -72,8 +72,8 @@ class EventTracker(EventDataset):
 
         Note: converter_function is not serialized (lambdas cannot be pickled).
         EventTracker.load() resets it to the identity default; subclasses such
-        as EventStabilityTracker take it from load()'s kwargs, and _load passes
-        the store's live tracker arguments there.
+        as EventStabilityTracker take it from load()'s kwargs, and _load_model
+        passes the store's live tracker arguments there.
         """
         state = {
             "single_tracker_type": self.single_tracker_type.__name__,
