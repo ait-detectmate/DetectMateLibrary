@@ -8,7 +8,7 @@ This module tests the BigramFrequencyDetector implementation including:
 - Input/output schema validation
 """
 
-from detectmatelibrary.bases.base_detectors import PersistConfig
+from detectmatelibrary.bases.base_detectors import PersistConfig, SingleStabilityTracker
 from detectmatelibrary.detectors.bigram_frequency_detector import (
     BigramFrequencyDetector, BigramFrequencyDetectorConfig
 )
@@ -537,6 +537,20 @@ class TestBigramFrequencyDetectorDetectFixes:
         output = sc.DetectorSchema()
         result = detector.detect(test_data, output)
         assert result is False
+
+
+def test_bigram_tracker_uses_manager_for_training_and_restore(monkeypatch):
+    def fail_on_detector_construction(*args, **kwargs):
+        raise AssertionError("Creating a Bigram tracker constructed a detector")
+
+    monkeypatch.setattr(BigramFrequencyDetector, "__init__", fail_on_detector_construction)
+    tracker = SingleStabilityTracker(add_value_fn="BigramFrequencyDetector")
+    tracker.add_value("ab")
+    restored = SingleStabilityTracker.from_state(tracker.to_state())
+    restored.add_value("ac")
+
+    assert restored.unique_set == {"ab", "ac"}
+    assert restored.extra_state["freq"]["a"] == {"b": 1, "c": 1}
 
 
 class TestBigramFrequencyDetectorPersistenceRoundTrip:

@@ -214,6 +214,12 @@ use, and `self.auto_conf_persistency`, the configure-phase store. Override
 `self._new_store()` for any extra store. Without a `persist:` block,
 `self.saver` stays `None`.
 
+A detector can provide per-variable tracker hooks through a
+`_new_tracker_manager()` class method. The method accepts the saved detector
+configuration and can use defaults for standalone trackers. The Bigram
+Frequency Detector uses this factory to create `BigramTrackerManager`, which
+records observations, merges frequency tables, and restores saved tracker state.
+
 Rebuild fields derived from the stores (a count vector, a window length) in
 `_sync_from_state()`. `TrackerDetector` calls it at the end of `__init__`
 (after a possible `auto_load`), after `import_state()` or `load_binary()`, and

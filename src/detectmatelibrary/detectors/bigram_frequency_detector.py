@@ -1,5 +1,6 @@
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from itertools import chain, pairwise
 from typing import Any, Dict, Optional, cast
 
@@ -75,6 +76,69 @@ def _bigram_probabilities(
     return probs
 
 
+@dataclass(frozen=True)
+class BigramTrackerManager:
+    """Apply the configured bigram rules to a single variable tracker."""
+
+    skip_repetitions: bool
+    default_freqs: bool
+    prob_thresh: float
+
+    def add_value(self, tracker: SingleStabilityTracker, value: str) -> None:
+        """Record an observation and update its bigram counts."""
+        if self.skip_repetitions and value in tracker.unique_set:
+            tracker.change_series.append(False)
+            return
+
+        probs = _bigram_probabilities(tracker, value, self.default_freqs)
+        change = sum(probs) / len(probs) > self.prob_thresh or 0.0 in probs
+        _add_frequency_counts(tracker, (value,))
+        if self.skip_repetitions:
+            tracker.extra_state[_DISTINCT_COUNTS] = True
+        tracker.unique_set.add(value)
+        tracker.change_series.append(change)
+
+    def restore_tracker_state(self, tracker: SingleStabilityTracker) -> None:
+        """Rebuild legacy distinct-value frequencies from the saved values."""
+        if self.skip_repetitions and not tracker.extra_state.get(_DISTINCT_COUNTS):
+            tracker.extra_state["freq"] = {}
+            tracker.extra_state["total_freq"] = {}
+            _add_frequency_counts(tracker, tracker.unique_set)
+            tracker.extra_state[_DISTINCT_COUNTS] = True
+
+    def merge_tracker_state(self, tracker: SingleStabilityTracker, other: SingleStabilityTracker) -> None:
+        """Merge learned frequencies according to the repetition setting."""
+        if self.skip_repetitions:
+            _add_frequency_counts(tracker, other.unique_set - tracker.unique_set)
+        else:
+            freq = tracker.extra_state.setdefault("freq", {})
+            for first, counts in other.extra_state.get("freq", {}).items():
+                row = freq.setdefault(first, {})
+                for second, count in counts.items():
+                    row[second] = row.get(second, 0) + count
+
+            totals = tracker.extra_state.setdefault("total_freq", {})
+            for first, count in other.extra_state.get("total_freq", {}).items():
+                totals[first] = totals.get(first, 0) + count
+        tracker.unique_set.update(other.unique_set)
+
+    @staticmethod
+    def tracker_state_changes(
+        tracker: SingleStabilityTracker, previous: SingleStabilityTracker
+    ) -> dict[str, Any]:
+        """Return the frequency counts added since a previous snapshot."""
+        earlier = previous.extra_state.get("freq", {})
+        freq = {}
+        for first, row in tracker.extra_state.get("freq", {}).items():
+            added = Counter(row) - Counter(earlier.get(first, {}))
+            if added:
+                freq[first] = dict(added)
+        total = Counter(tracker.extra_state.get("total_freq", {})) - Counter(
+            previous.extra_state.get("total_freq", {})
+        )
+        return {"freq": freq, "total_freq": dict(total)} if freq or total else {}
+
+
 class BigramFrequencyDetectorConfig(VariableDetectorConfig):
     method_type: str = Field(
         default="bigram_frequency_detector", description="Indicates what type of method it is."
@@ -117,59 +181,18 @@ class BigramFrequencyDetector(VariableDetector):
         super().__init__(name=name, config=config)
         self.config: BigramFrequencyDetectorConfig  # type narrowing for IDE
 
-    def add_value(self, tracker: SingleStabilityTracker, value: str) -> None:
-        """Add a new value to the tracker (bigram-frequency semantics)."""
-        if self.config.skip_repetitions and value in tracker.unique_set:
-            tracker.change_series.append(False)
-            return
-
-        probs = _bigram_probabilities(tracker, value, self.config.default_freqs)
-        change = sum(probs) / len(probs) > self.config.prob_thresh or 0.0 in probs
-        _add_frequency_counts(tracker, (value,))
-        if self.config.skip_repetitions:
-            tracker.extra_state[_DISTINCT_COUNTS] = True
-        tracker.unique_set.add(value)
-        tracker.change_series.append(change)
-
-    def restore_tracker_state(self, tracker: SingleStabilityTracker) -> None:
-        """Rebuild legacy distinct-value frequencies from the saved values."""
-        if self.config.skip_repetitions and not tracker.extra_state.get(_DISTINCT_COUNTS):
-            tracker.extra_state["freq"] = {}
-            tracker.extra_state["total_freq"] = {}
-            _add_frequency_counts(tracker, tracker.unique_set)
-            tracker.extra_state[_DISTINCT_COUNTS] = True
-
-    def merge_tracker_state(self, tracker: SingleStabilityTracker, other: SingleStabilityTracker) -> None:
-        """Merge learned frequencies according to the repetition setting."""
-        if self.config.skip_repetitions:
-            _add_frequency_counts(tracker, other.unique_set - tracker.unique_set)
-        else:
-            freq = tracker.extra_state.setdefault("freq", {})
-            for first, counts in other.extra_state.get("freq", {}).items():
-                row = freq.setdefault(first, {})
-                for second, count in counts.items():
-                    row[second] = row.get(second, 0) + count
-
-            totals = tracker.extra_state.setdefault("total_freq", {})
-            for first, count in other.extra_state.get("total_freq", {}).items():
-                totals[first] = totals.get(first, 0) + count
-        tracker.unique_set.update(other.unique_set)
-
-    @staticmethod
-    def tracker_state_changes(
-        tracker: SingleStabilityTracker, previous: SingleStabilityTracker
-    ) -> Dict[str, Any]:
-        """Return the frequency counts added since a previous snapshot."""
-        earlier = previous.extra_state.get("freq", {})
-        freq = {}
-        for first, row in tracker.extra_state.get("freq", {}).items():
-            added = Counter(row) - Counter(earlier.get(first, {}))
-            if added:
-                freq[first] = dict(added)
-        total = Counter(tracker.extra_state.get("total_freq", {})) - Counter(
-            previous.extra_state.get("total_freq", {})
+    @classmethod
+    def _new_tracker_manager(cls, config: dict[str, Any] | None = None) -> BigramTrackerManager:
+        """Create the manager from the configuration saved with a tracker."""
+        settings = (
+            BigramFrequencyDetectorConfig.from_dict(config, method_id=cls.__name__)
+            if config is not None else BigramFrequencyDetectorConfig()
         )
-        return {"freq": freq, "total_freq": dict(total)} if freq or total else {}
+        return BigramTrackerManager(
+            skip_repetitions=settings.skip_repetitions,
+            default_freqs=settings.default_freqs,
+            prob_thresh=settings.prob_thresh,
+        )
 
     def _event_data_kwargs(self) -> Optional[Dict[str, Any]]:
         return self._stability_kwargs()
