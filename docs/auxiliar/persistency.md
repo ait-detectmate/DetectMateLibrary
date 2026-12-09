@@ -88,11 +88,13 @@ only in `source` and merges matching trackers by event ID and variable name.
 It also combines the observed event IDs, including events with no variables.
 When both stores have a template for an event, the source template wins.
 
-Matching trackers combine their known values, using the outer extrema for value
-ranges and adding counts for bigram frequency tables. Change histories and
-timestamps are appended in merge order. Each history keeps the changes recorded
-within its original stream. Merging state leaves the ingest counter at its
-current value.
+Matching trackers combine their known values. Value ranges keep the outer
+extrema. Bigram frequency trackers merge according to their `skip_repetitions`
+setting. [Bigram Frequency Detector](../detectors/bigram_frequency.md)
+
+Change histories and timestamps are appended in merge order. Each history keeps
+the changes recorded within its original stream. Merging state leaves the
+ingest counter at its current value.
 
 ### Tracker federation
 

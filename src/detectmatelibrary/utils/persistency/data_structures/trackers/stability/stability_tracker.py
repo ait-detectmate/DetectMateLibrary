@@ -159,6 +159,7 @@ class SingleStabilityTracker(SingleTracker):
         self._tracker_state_changes: Callable[
             [SingleStabilityTracker, SingleStabilityTracker], Dict[str, Any]
         ] | None = None
+        self._restore_tracker_state: Callable[[SingleStabilityTracker], None] | None = None
         if add_value_fn != "default":
             detector_cls = getattr(importlib.import_module("detectmatelibrary.detectors"), add_value_fn)
             if detector_config is not None:
@@ -168,6 +169,7 @@ class SingleStabilityTracker(SingleTracker):
             self._value_fn = partial(detector.add_value, self)
             self._merge_tracker_state = getattr(detector, "merge_tracker_state", None)
             self._tracker_state_changes = getattr(detector, "tracker_state_changes", None)
+            self._restore_tracker_state = getattr(detector, "restore_tracker_state", None)
 
     @property
     def classification(self) -> ClassificationMethods:
@@ -375,6 +377,8 @@ class SingleStabilityTracker(SingleTracker):
         }
         tracker.timestamps = [float(t) for t in state.get("timestamps", [])]
         tracker.extra_state = state.get("extra_state", {})
+        if tracker._restore_tracker_state is not None:
+            tracker._restore_tracker_state(tracker)
         return tracker
 
     def __repr__(self) -> str:

@@ -15,11 +15,15 @@ Input and output schemas in the pipeline
 
 | Learns from training data | Auto-configuration | Needs `events` | Federation |
 |---|---|---|---|
-| ✅ | ✅ picks the variables to monitor | ✅ unless `auto_config: true` | ✅ (binary not available) |
+| ✅ | ✅ picks the variables to monitor | ✅ unless `auto_config: true` | ✅ local and binary |
 
 ## Description
 
-For each configured variable, the detector walks every observed value character-by-character (with virtual boundary characters before the first and after the last) and updates a per-(event, variable) bigram frequency table. At detect time, the average per-bigram conditional probability of a new value is computed against this table. Values scoring below `prob_thresh` are flagged. When `default_freqs` is enabled, a built-in English bigram table acts as a fallback for bigrams unseen during training.
+The detector builds a bigram frequency table for each tracked variable. It includes pairs at both boundaries of each value. With `skip_repetitions: true` (the default), each distinct value contributes once, including values learned at several sites. With `skip_repetitions: false`, every observation contributes, and federation adds the occurrence counts.
+
+At detect time, the detector computes the average per-bigram conditional probability of a value. Values scoring below `prob_thresh` are flagged. When `default_freqs` is enabled, a built-in English bigram table provides probabilities for bigrams unseen during training.
+
+Restoring an older snapshot with distinct-value counting rebuilds the tables from the saved values. Recovering exact historical counts for an older occurrence-count snapshot requires the original training data.
 
 ## Example
 
@@ -61,7 +65,7 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     |---|---|---|---|---|
     | `prob_thresh` | number | 0.05 | specific | Limit for the average probability of character pairs below which anomalies are reported. |
     | `default_freqs` | boolean | False | specific | Initialize the probabilities with default values from https://github.com/markbaggett/freq. |
-    | `skip_repetitions` | boolean | True | specific | Only use distinct values for character-pair counting. This counteracts the problem of imbalanced word frequencies that distort the frequency table generated in a single run. |
+    | `skip_repetitions` | boolean | True | specific | Count each distinct value once per tracked variable, including across federation. |
     | `start_id` | integer | 10 | shared | Number used to start the unique ID generator. |
     | `data_use_training` | integer, null | None | shared | Number of logs used for training. None skips training. |
     | `data_use_configure` | integer, null | None | shared | Number of logs used for the configuration step. None skips it. |
