@@ -10,7 +10,7 @@ from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 from detectmatelibrary.tools.logging import logger
 
 from collections import OrderedDict
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 from copy import deepcopy
 from typing import Any, ContextManager, Dict, List, Optional, Tuple, cast
 from typing_extensions import override
@@ -89,16 +89,6 @@ class MissingValueDetector(VariableDetector):
         # present/missing signal of add_value()
         return self._stability_kwargs()
 
-    def _sync_from_state(self) -> None:
-        super()._sync_from_state()
-        # a saved state keeps only the JSON-serializable tracker kwargs, so
-        # after loading, the converter that builds the tuples is set again
-        kwargs = self._event_data_kwargs()
-        if kwargs:
-            self.persistency.event_struct.data_kwargs.update(kwargs)
-            for event_tracker in self.persistency.get_events_data().values():
-                event_tracker.converter_function = kwargs["converter_function"]
-
     def _event_variables(self, input_: ParserSchema) -> List[Dict[str, Any]]:
         if not self.config.combine_values:
             return super()._event_variables(input_)
@@ -153,9 +143,9 @@ class MissingValueDetector(VariableDetector):
         return found
 
     def _state_lock(self) -> ContextManager[Any]:
-        """The lock ``export_state`` and a running saver hold while they read
-        the stores."""
-        return self.saver.locked() if self.saver is not None else nullcontext()
+        """The store's lock, which ``export_state``, ``import_state`` and a
+        running saver hold while they read or replace the stores."""
+        return self.persistency._lock
 
     # ---- federation ---------------------------------------------------------
 
