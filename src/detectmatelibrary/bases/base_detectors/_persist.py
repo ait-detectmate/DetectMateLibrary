@@ -6,8 +6,7 @@ from detectmatelibrary.utils.persistency.persistency_saver import (
     save,
 )
 
-from contextlib import nullcontext
-from typing import Any, ContextManager
+from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 import os
 
@@ -54,30 +53,23 @@ def start_saver(
     return saver
 
 
-def _guard(saver: PersistencySaver | None) -> ContextManager[Any]:
-    """The saver's lock, so state I/O never overlaps a background save."""
-    return saver.locked() if saver is not None else nullcontext()
-
-
 def save_state(
     event_persistency: EventPersistency,
-    saver: PersistencySaver | None,
     path: str | None = None,
     storage_options: dict[str, Any] | None = None,
 ) -> bytes | None:
     """Save `event_persistency` to an fsspec URI, or return it as bytes when
     path is None."""
-    with _guard(saver):
+    with event_persistency._lock:
         return save(event_persistency, path, storage_options)
 
 
 def load_state(
     event_persistency: EventPersistency,
-    saver: PersistencySaver | None,
     path: str | bytes,
     storage_options: dict[str, Any] | None = None,
 ) -> None:
     """Restore `event_persistency` from an fsspec URI or from bytes returned by
     `save_state`."""
-    with _guard(saver):
+    with event_persistency._lock:
         load(event_persistency, path, storage_options)

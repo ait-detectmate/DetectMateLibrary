@@ -84,7 +84,6 @@ PIPELINE_CONFIG = {
             "method_type": "scvs_detector",
             "window_size": 10,
             "data_use_training": TRAIN_UNTIL,
-            "allow_fed": True,
         }
     }
 }
@@ -143,24 +142,23 @@ def _window(event_ids):
 
 
 def _fed_detector(window_size):
-    return SCVSDetector(config=SCVSDetectorConfig(window_size=window_size, allow_fed=True))
+    return SCVSDetector(config=SCVSDetectorConfig(window_size=window_size))
 
 
 class TestSCVSDetectorRestoredState:
     """State counted over another window size warns on every restore path."""
 
-    def test_warns_after_from_binary(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.chdir(tmp_path)  # the slow store writes .temp/ CSVs here
+    def test_warns_after_load_binary(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
+        restored = _fed_detector(4)
 
         with caplog.at_level(logging.WARNING):
-            _fed_detector(4).from_binary(trained.to_binary())
+            restored.load_binary(trained.to_binary())
 
         assert any("window_size 3" in r.message for r in caplog.records)
 
-    def test_warns_after_aggregate(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.chdir(tmp_path)
+    def test_warns_after_aggregate(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
         receiver = _fed_detector(4)
@@ -169,16 +167,6 @@ class TestSCVSDetectorRestoredState:
             (receiver + trained).aggregate()
 
         assert any("window_size 3" in r.message for r in caplog.records)
-
-    def test_finalize_federation_removes_the_slow_table(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        detector = _fed_detector(3)
-        detector.train(_window([0, 1, 4]))
-        assert (tmp_path / ".temp").exists()
-
-        detector.finalize_federation()
-
-        assert not (tmp_path / ".temp").exists()
 
 
 def _record(event, session):

@@ -273,7 +273,6 @@ PIPELINE_CONFIG = {
         "ECVCDetector_fed": {
             "method_type": "ecvc_detector_detector",
             "window_size": 10,
-            "allow_fed": True,
             "seed": 0,
             "validation_per": 0.,
             "threshold_method": "mean",
@@ -341,26 +340,44 @@ def _window(event_ids):
 
 
 def _fed_detector(window_size):
-    return ECVCDetector(config=ECVCDetectorConfig(window_size=window_size, allow_fed=True))
+    return ECVCDetector(config=ECVCDetectorConfig(window_size=window_size))
 
 
 class TestECVCDetectorRestoredState:
     """State that arrives after construction warns on a window-size mismatch
     and rebuilds the count vectors."""
 
-    def test_from_binary_warns_and_rebuilds_count_vectors(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.chdir(tmp_path)  # the slow store writes .temp/ CSVs here
+    def test_load_binary_warns_and_rebuilds_count_vectors(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
+        restored = _fed_detector(4)
 
         with caplog.at_level(logging.WARNING):
-            restored = _fed_detector(4).from_binary(trained.to_binary())
+            restored.load_binary(trained.to_binary())
 
         assert any("window_size 3" in r.message for r in caplog.records)
         assert restored.count_vecs is not None
 
-    def test_aggregate_warns_and_rebuilds_count_vectors(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.chdir(tmp_path)
+    @pytest.mark.parametrize("incoming_windows", [[], [[0, 1, 2]]], ids=["empty", "single-window"])
+    def test_load_binary_replaces_cached_model(self, incoming_windows):
+        receiver = _fed_detector(3)
+        for event_id in range(5):
+            receiver.train(_window([event_id] * 3))
+        receiver.post_train()
+        assert receiver.threshold > 0
+
+        trained = _fed_detector(3)
+        for window in incoming_windows:
+            trained.train(_window(window))
+        trained.post_train()
+
+        receiver.load_binary(trained.to_binary())
+
+        np.testing.assert_equal(receiver.count_vecs, trained.count_vecs)
+        assert receiver.known_vecs == trained.known_vecs
+        assert receiver.threshold == trained.threshold
+
+    def test_aggregate_warns_and_rebuilds_count_vectors(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
         receiver = _fed_detector(4)
@@ -370,16 +387,6 @@ class TestECVCDetectorRestoredState:
 
         assert any("window_size 3" in r.message for r in caplog.records)
         assert receiver.count_vecs is not None
-
-    def test_finalize_federation_removes_the_slow_table(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        detector = _fed_detector(3)
-        detector.train(_window([0, 1, 4]))
-        assert (tmp_path / ".temp").exists()
-
-        detector.finalize_federation()
-
-        assert not (tmp_path / ".temp").exists()
 
 
 def _record(event, session):

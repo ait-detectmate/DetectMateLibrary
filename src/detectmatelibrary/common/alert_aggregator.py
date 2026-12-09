@@ -6,7 +6,7 @@ from detectmatelibrary.utils.aux import get_timestamp
 
 from detectmatelibrary.schemas import DetectorSchema, AggregateSchema
 
-from typing_extensions import override
+from typing_extensions import Self, override
 from typing import Any, Optional
 from pydantic import Field
 
@@ -111,7 +111,5 @@ class CoreAlertAggregator(CoreComponent):
         pass
 
     @override
-    def from_binary(self, binary: bytes) -> "CoreAlertAggregator":
-        new = type(self)(name=self.name, config=self.config)
-        new.load_binary(binary)
-        return new
+    def _new_for_binary(self) -> Self:
+        return type(self)(name=self.name, config=self.config)

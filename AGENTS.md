@@ -1,6 +1,41 @@
 # AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance when working with code in this repository.
+
+## Code Quality
+
+Generate code following this criteria:
+- Go one topic at the time, create the test first and the do the code.
+- Write explainable code that self explain by itself with only the need of minimal comments.
+- Classes should not be super classes, divide classes by topics everytime you can.
+- Classes should fit in the screen (around 50 lines), big methods should be split from there.
+- Functions outsite classes should not be bigger than 30 lines.
+
+Generate test criteria:
+- Unit test must be separated by concept and the names of the test must describe the test topic.
+- When the task is finish check wiht test coverage to make sure we are in an aceptable level (>90 %).
+- Redundant tests must be delete it:
+      * if something was already in a parent class and the code was not modify in the child it should not be tested again.
+      * if something is tested in the child but it belongs to the parent class, the test should be move to the parent class.
+- Avoid creating slow tests as much as possible.
+
+Steps to follow, everytime you move to a new step let the user know:
+- 1) Divide the task in different subtaks, notify me of the subtask and add them in a list.
+- 2) Generate the unit test of the subtaks, follow test criteria.
+- 3) Generate the code for the subtask following the code criteria.
+- 4) Go to 1) to do the same  for the next subtask
+- 5) When all subtasks finish, refactor code to make it more cleaner and compact.
+- 6) Remove redundant unitests that where create in the task.
+- 7) Check the documentation and update it.
+- 8) Let the user know improvement suggestions when you finish doint all the tasks.
+
+Pre-commit hooks enforce:
+- **mypy** strict mode
+- **flake8** linting, **autopep8** formatting (max line 110)
+- **bandit** security checks, **vulture** dead-code detection (70% threshold)
+- **docformatter** docstring style
+
+Python 3.12 is required (see `.python-version`).
 
 ## Project Overview
 
@@ -115,9 +150,9 @@ After training completes, variable detectors with `auto_config=False` automatica
 
 A layer between `common/` and `detectors`, imported as `from detectmatelibrary.bases.base_detectors import ...`:
 
-- **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, implements `export_state`/`import_state` and federation (`to_binary`, `from_binary`, `aggregate_strategy`, `finalize_federation`). `TrackerDetectorConfig` adds `persist` and `allow_fed`.
+- **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, and implements `export_state`/`import_state` and the federation hooks `to_binary`, `load_binary`, and `aggregate_strategy`. `TrackerDetectorConfig` adds `persist`.
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, Charset, ValueRange, BigramFrequency).
-  - NewEvent, EventSequence, SCVS and ECVC subclass `TrackerDetector` directly.
+  - NewEvent and EventSequence subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
 
 `CoreComponent.export_state()` returns `None` and `import_state()` is a no-op; only `TrackerDetector` has state. A `persist:` block on a non-tracker detector is a validation error.
@@ -189,11 +224,11 @@ class MyDetector(TrackerDetector):
         self._ingest(input_, variables={...}, event_id=input_["eventID"])
 ```
 
-Pass tracker kwargs by overriding `_event_data_kwargs()` / `_auto_conf_kwargs()`; build an extra store with `self._new_store()`. Keep `__init__` callable as `MyDetector(name=..., config=...)`: `from_binary()` rebuilds the detector that way, so any other constructor argument needs a default.
+Pass tracker kwargs by overriding `_event_data_kwargs()` / `_auto_conf_kwargs()` and build an extra store with `self._new_store()`. Keep `__init__` callable as `MyDetector(name=..., config=...)`. `CoreComponent.from_binary()` constructs the detector and then calls `load_binary()` on it.
 
 **2. Rebuild derived fields in `_sync_from_state()`, and mind the ordering rule:**
 
-Anything computed from the stores (a count vector, a window length) goes in a `_sync_from_state()` override. `TrackerDetector` calls it at the end of `__init__` (after a possible `auto_load`), after `import_state()`, on the detector `from_binary()` returns, and on every component after `aggregate_strategy()`. The first call runs inside `TrackerDetector.__init__`, so everything the override reads or writes must exist before `super().__init__()` returns — declare it as a class attribute (ECVC's `count_vecs`) or assign it before the `super().__init__()` call (EventSequence's windows).
+Anything computed from the stores (a count vector, a window length) goes in a `_sync_from_state()` override. `TrackerDetector` calls it at the end of `__init__` (after a possible `auto_load`), after `import_state()` or `load_binary()`, and on every component after `aggregate_strategy()`. The first call runs inside `TrackerDetector.__init__`, so declare the fields it uses as class attributes or initialize them before calling `super().__init__()`.
 
 **3. Write only your outputs in `set_configuration()` — never rebuild `self.config`:**
 
@@ -209,17 +244,6 @@ def set_configuration(self) -> None:
 (`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection.)
 
 Every other field — `persist`, `auto_config_params`, any detector-specific param — is operator input and is left untouched by construction, since nothing here reassigns `self.config`. Rebuilding the config wholesale is what used to drop `persist` (and everything else) silently.
-
-## Code Quality
-
-Pre-commit hooks enforce:
-
-- **mypy** strict mode
-- **flake8** linting, **autopep8** formatting (max line 110)
-- **bandit** security checks, **vulture** dead-code detection (70% threshold)
-- **docformatter** docstring style
-
-Python 3.12 is required (see `.python-version`).
 
 
 # Git

@@ -1,31 +1,32 @@
 # Federation [[Code](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/common/_core_op/_fed_component.py)]
 
-This section explains how to use the federation setup. For a component to support federation, it must implement the following methods:
+Components with federated state implement these hooks.
 
 ```python title="Federation methods"
 def to_binary(self) -> bytes | None:
-    """(Federation only) Serialize to bytes for federation operations."""
+    """Serialize the component's state."""
 
 def load_binary(self, binary: bytes) -> None:
-    """(Federation only) Deserialize from bytes and update instance for federation operations."""
+    """Restore the received state into this component."""
 
 def aggregate_strategy(self, components: set["FedOperations"]) -> None:
-    """(Federation only) Define how to aggregate a set of federated components."""
-
-def finalize_federation(self) -> None:
-    """Release resources used during federation."""
+    """Aggregate the models of the supplied components."""
 ```
 
-The tracker detectors (subclasses of `base_detectors.TrackerDetector`: New Event, New Value, New Value Combo, Value Range, Charset, Event Sequence, SCVS and ECVC) implement all four in `TrackerDetector`, which is the reference implementation. Set `allow_fed: true` in their `params` to enable it.
+`CoreComponent.from_binary()` creates a component with the caller's configuration
+and calls its `load_binary()` method. Call `load_binary()` directly to update an
+existing component.
 
-The Bigram Frequency detector is also a tracker detector, but it disables the binary transfer: its `to_binary()` returns empty bytes. It therefore supports **Combine first** only, not **Stack later**.
+`aggregate()` calls `aggregate_strategy()` with the caller and its federation
+group, then returns the result of the caller's `to_binary()`. The aggregation
+strategy defines how to merge state and which components receive the result.
 
-`from_binary` rebuilds the detector as `type(self)(name=..., config=...)`, so a `TrackerDetector` subclass must be constructible from its name and config alone; give any other constructor argument a default.
+There are two ways to form a federation group.
 
-There are two main ways to use federation:
+- **Combine first** joins local components in a shared group.
+- **Stack later** collects components or serialized state at the component that will aggregate them.
 
-- **Combine first**: This can only be used when all components run locally. The main idea is to simplify the process by allowing components to share memory.
-- **Stack later**: A more standard federated approach where the "weights" or state of each component are combined at the end.
+For tracker snapshot and merge behavior, see [Tracker federation](auxiliar/persistency.md#tracker-federation).
 
 ## Example class
 
@@ -37,9 +38,8 @@ For all the examples below, we will use this code:
 
 ## Combine first
 
-The diagram below shows the workflow:
-
-![combine](img/fed_combine_first.svg)
+Join local components with `+`. Any member can call `aggregate()` to run the
+aggregation strategy over the group.
 
 Example 1:
 
@@ -54,6 +54,13 @@ Example 2:
 ```
 
 ## Stack later
+
+Call `stack()` on the component that will aggregate the state. Pass compatible
+components or the bytes returned by their `to_binary()` methods. For binary
+inputs, `stack()` creates components with `from_binary()`.
+
+`aggregate(unstack=True)` clears the caller's stack after aggregation. Remote
+components can apply the returned binary state with `load_binary()`.
 
 The diagram below shows the workflow:
 

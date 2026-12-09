@@ -244,8 +244,8 @@ class TestNewValueDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalies_to_binary(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector = NewValueDetector(config=NewValueDetectorConfig(allow_fed=True))
-        detector2 = NewValueDetector(config=NewValueDetectorConfig(allow_fed=True))
+        detector = NewValueDetector()
+        detector2 = NewValueDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
 
@@ -272,8 +272,8 @@ class TestNewValueDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector1 = NewValueDetector(config=NewValueDetectorConfig(allow_fed=True))
-        detector2 = NewValueDetector(config=NewValueDetectorConfig(allow_fed=True))
+        detector1 = NewValueDetector()
+        detector2 = NewValueDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
         for log in logs[:TRAIN_UNTIL]:

@@ -1,40 +1,28 @@
 from .basic_persistency import EventPersistencyBase
 
-from typing import Any, Callable, Dict, List, Optional, Self
+from typing import Any, Callable, Dict, List, Optional, Self, TYPE_CHECKING
 import threading
-import json
-import ast
+
+if TYPE_CHECKING:
+    from .federation import FederationRound
 
 
 class EventPersistency(EventPersistencyBase):
-    """
-    Event-based persistency orchestrator:
-    - manages multiple EventDataStructure instances, one per event ID
-    - doesn't know retention strategyvalue
-    - only delegates to EventDataStructure
-
-    Args:
-        event_data_class: The EventDataStructure subclass to use for storing event data.
-        variable_blacklist: Variable names to exclude from storage. "Content" is excluded by default.
-        event_data_kwargs: Additional keyword arguments to pass to the EventDataStructure constructor.
-    """
+    """Store and merge in-memory trackers by event ID."""
 
     def __init__(
         self,
-        do_slow_per: bool = False,
-        variable_blacklist: Optional[List[str | int]] = ["Content"],
         *,
+        variable_blacklist: Optional[List[str | int]] = ["Content"],
         event_data_kwargs: Optional[dict[str, Any]] = None,
     ):
         super().__init__(
-            do_slow_per=do_slow_per,
             variable_blacklist=variable_blacklist,
             event_data_kwargs=event_data_kwargs
         )
         self._on_ingest_callbacks: list[Callable[[], None]] = []
-        # ponytail: RLock shared with PersistencySaver so ingest/save/load are
-        # mutually exclusive. On-ingest callbacks fire outside this lock, so
-        # re-entrancy is no longer required — kept as RLock (harmless, safer).
+        self._federation_round: FederationRound | None = None
+        # The saver shares this lock with ingest and merge operations.
         self._lock = threading.RLock()
 
     def ingest_event(
@@ -64,13 +52,13 @@ class EventPersistency(EventPersistencyBase):
         self._on_ingest_callbacks.append(callback)
 
     def combine(self, other: "EventPersistency") -> Self:
-        """Combine two Event persistency."""
-        df = other.event_struct.get_data()
-        for i in range(df.shape[0]):
-            row = df.row(i, named=True)
-            self.ingest_event(
-                event_id=row["EventIDs"],
-                event_template=row["Templates"],
-                named_variables=json.loads(ast.literal_eval(row["Vars"]))
-            )
+        """Merge the source's event and variable trackers into this store."""
+        if self is other:
+            return self
+
+        # Acquire both locks in the same order for concurrent merges.
+        first_lock, second_lock = sorted((self._lock, other._lock), key=id)
+        with first_lock, second_lock:
+            self.event_struct.merge(other.event_struct)
+            self.events_seen.update(other.events_seen)
         return self
