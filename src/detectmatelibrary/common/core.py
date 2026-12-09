@@ -19,7 +19,7 @@ from detectmatelibrary.schemas import BaseSchema
 from detectmatelibrary.tools.logging import logger, setup_logging
 
 
-from typing import Any
+from typing import Any, Self
 from pydantic import Field
 
 
@@ -102,8 +102,15 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             name=self.name,
         )
 
-    def from_binary(self, binary: bytes) -> "CoreComponent[TInput, TOutput]":
-        new = type(self)(
+    def from_binary(self, binary: bytes) -> Self:
+        """Construct a component with this configuration and load its state."""
+        component = self._new_for_binary()
+        component.load_binary(binary)
+        return component
+
+    def _new_for_binary(self) -> Self:
+        """Construct an instance with the arguments its initializer accepts."""
+        return type(self)(
             name=self.name,
             type_=self.type_,
             config=self.config,
@@ -111,8 +118,6 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             input_schema=self.input_schema,
             output_schema=self.output_schema,
         )
-        new.load_binary(binary)
-        return new
 
     def export_state(
         self,
