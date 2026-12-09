@@ -65,7 +65,7 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     |---|---|---|---|---|
     | `prob_thresh` | number | 0.05 | specific | Limit for the average probability of character pairs below which anomalies are reported. |
     | `default_freqs` | boolean | False | specific | Initialize the probabilities with default values from https://github.com/markbaggett/freq. |
-    | `skip_repetitions` | boolean | True | specific | Count each distinct value once per tracked variable, including across federation. |
+    | `skip_repetitions` | boolean | True | specific | Only use distinct values for character-pair counting. This counteracts the problem of imbalanced word frequencies that distort the frequency table generated in a single run. |
     | `start_id` | integer | 10 | shared | Number used to start the unique ID generator. |
     | `data_use_training` | integer, null | None | shared | Number of logs used for training. None skips training. |
     | `data_use_configure` | integer, null | None | shared | Number of logs used for the configuration step. None skips it. |
