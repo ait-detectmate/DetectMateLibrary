@@ -31,7 +31,7 @@ The hypotheses are random: `seed` makes runs reproducible, as the same seed and 
 
 Without `events`, the event of a log is its event ID. With `events`, only the configured event IDs take part, and the event is the event ID together with the values of its configured variables, so rules are learned per value (for example per user); a variable missing from a log is left out.
 
-Only the rules are saved (`persist`, `export_state`) and federated. After a restart the rules stay; hypotheses, pending checks and the rule windows start empty, as in the AMiner.
+Only the rules are saved (`persist`, `export_state`) and federated; when two detectors learned the same rule with different thresholds, federation keeps the more tolerant one. After a restart the rules stay; hypotheses, pending checks and the rule windows start empty, as in the AMiner.
 
 ## Example
 
@@ -91,5 +91,4 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     | `connector_name` | string, null | None | shared | Add a connector to the output schema. |
     | `connector_url` | string, null | None | shared | Set up the URL of the connector for the output schema. |
     | `parser` | string, null | None | shared | Name of the parser used. |
-    | `allow_fed` | boolean | False | shared | Builds the stores needed to take part in federation. |
 <!-- End arguments -->

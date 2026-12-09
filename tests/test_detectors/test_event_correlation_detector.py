@@ -295,13 +295,13 @@ class TestEventCorrelationDetectorState:
         assert detector.process(_log(1, time + 10)) is not None
 
     def test_from_binary_keeps_rules(self):
-        detector = _detector(training=200, allow_fed=True, **STRICT)
+        detector = _detector(training=200, **STRICT)
         _run(detector, _pairs(100)[0])
         assert detector.from_binary(detector.to_binary()).get_rules() == detector.get_rules()
 
     def test_federation_keeps_the_more_tolerant_rule(self):
         """Federation can bring one pair twice, with different thresholds."""
-        params = {"max_observations": 10, "allow_fed": True, "training": 40}
+        params = {"max_observations": 10, "training": 40}
         clean, missed = _detector(**params), _detector(**params)
         _run(clean, _pairs(20)[0])
         _run(missed, _pairs(20, missing={4, 6})[0])
