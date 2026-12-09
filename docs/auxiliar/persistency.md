@@ -94,12 +94,25 @@ timestamps are appended in merge order. Each history keeps the changes recorded
 within its original stream. Merging state leaves the ingest counter at its
 current value.
 
-Federated aggregation copies the merged model into each participant's existing
-store. This keeps local training and periodic saves tied to their own detector.
+### Tracker federation
+
+Tracker detectors inherit their federation hooks from
+`base_detectors.TrackerDetector`. It merges their event and variable trackers in
+memory and publishes an independent copy to each participant's existing store.
+Training after a merge stays local until the next round.
+
+Binary transfers use the same ZIP format as `export_state()` with no path.
 Snapshots of a federated store include the last published model and its
-contributions. When the store rejoins, aggregation adds missing contributions
-from prior rounds and local updates since that published model. A snapshot
-without federation history still loads and joins as an independent model.
+contributions with their IDs. `load_binary()`, `import_state()`, and
+`persist.auto_load` restore this history. When a detector rejoins, aggregation
+adds missing prior contributions and local updates since that detector's last
+published model.
+
+In stack-later rounds, remote detectors apply the result of
+`aggregate(unstack=True)` with `load_binary()`. Repeating rounds from the
+published model with no further training preserves the merged change histories
+and counts. Snapshots without federation history still load and join as
+independent models. [Federation workflows](../federation.md)
 
 ### Available backends
 

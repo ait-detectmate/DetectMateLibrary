@@ -28,59 +28,59 @@ class NewComponent(CoreComponent):  # Inherit from CoreComponent
 
 # --8<-- [end:example_1]
 # --8<-- [start:example_2]
-detector1 = NewComponent([1, 2, 3])
-detector2 = NewComponent([4, 5])
-detector3 = NewComponent([6])
+component1 = NewComponent([1, 2, 3])
+component2 = NewComponent([4, 5])
+component3 = NewComponent([6])
 
-detector1 + detector2 + detector3
+component1 + component2 + component3
 
-detector2.aggregate()  # Detector 2 is used as central node
+component2.aggregate()
 
-print("Detector 3", detector3.elems)  # All detectors have been updated
+print("Component 3", component3.elems)  # All components have been updated
 
 # --8<-- [end:example_2]
 
 # --8<-- [start:example_3]
-detector1 = NewComponent([1, 2, 3])
-detector2 = NewComponent([4, 5])
-detector3 = NewComponent([6])
+component1 = NewComponent([1, 2, 3])
+component2 = NewComponent([4, 5])
+component3 = NewComponent([6])
 
-detector1 + detector2 + detector3
+component1 + component2 + component3
 
-detector2.aggregate()  # Detector 2 is used as central node
+component2.aggregate()
 
-print("Detector 3", detector3.elems)  # All detectors have been updated
+print("Component 3", component3.elems)  # All components have been updated
 # --8<-- [end:example_3]
 
 # --8<-- [start:example_4]
-detector1 = NewComponent([1, 2, 3])
-detector2 = NewComponent([4, 5])
-detector3 = NewComponent([6])
+component1 = NewComponent([1, 2, 3])
+component2 = NewComponent([4, 5])
+component3 = NewComponent([6])
 
-detector1.stack([detector2, detector3])
+component1.stack([component2, component3])
 
-detector2.aggregate()
-print("Detector 3", detector3.elems)  # It is no longer combined but stacked, so it will not work
+component2.aggregate()
+print("Component 3", component3.elems)  # Component 2 aggregates only itself
 
-detector1.aggregate()
-print("Detector 3", detector3.elems)  # Now it will work
+component1.aggregate()
+print("Component 3", component3.elems)  # Component 1 aggregates the stack
 
 # --8<-- [end:example_4]
 
 # --8<-- [start:example_5]
-detector1 = NewComponent([1, 2, 3])
+component1 = NewComponent([1, 2, 3])
 
 binary2 = NewComponent([4, 5]).to_binary()
-binary3 = (detector3 := NewComponent([6])).to_binary()
-print("Binary of Detector 3", binary3)
+binary3 = (component3 := NewComponent([6])).to_binary()
+print("Binary of Component 3", binary3)
 
-detector1.stack([binary2, binary3])
-output = detector1.aggregate(unstack=True)  # unstack = True will free memory
+component1.stack([binary2, binary3])
+output = component1.aggregate(unstack=True)
 
-print("Detector 1", detector1.elems)  # Detector 1 has been updated
+print("Component 1", component1.elems)
 print("Output binary", output)  # Output that we send to other components
 
-# Apply the aggregated state to the existing remote detector.
-detector3.load_binary(output)
-print("Detector 3", detector3.elems)
+# Apply the aggregated state to the remote component.
+component3.load_binary(output)
+print("Component 3", component3.elems)
 # --8<-- [end:example_5]

@@ -13,19 +13,20 @@ def aggregate_strategy(self, components: set["FedOperations"]) -> None:
     """Aggregate the models of the supplied components."""
 ```
 
-`CoreComponent.from_binary()` creates a new component and then calls its
-`load_binary()` method. The factory supplies `name` and `config` to detector
-constructors. Call `load_binary()` directly to update an existing detector.
+`CoreComponent.from_binary()` creates a component with the caller's configuration
+and calls its `load_binary()` method. Call `load_binary()` directly to update an
+existing component.
 
-All tracker detectors inherit the federation hooks from
-`base_detectors.TrackerDetector`. They merge the event and variable trackers
-already in memory and transfer ZIP snapshots from `export_state()`.
-[Persistency](auxiliar/persistency.md#merging-tracker-state)
+`aggregate()` calls `aggregate_strategy()` with the caller and its federation
+group, then returns the result of the caller's `to_binary()`. The aggregation
+strategy defines how to merge state and which components receive the result.
 
-There are two main ways to use federation:
+There are two ways to form a federation group.
 
-- **Combine first** joins local components in a federation group. Each component keeps its own model store.
-- **Stack later**: A more standard federated approach where the "weights" or state of each component are combined at the end.
+- **Combine first** joins local components in a shared group.
+- **Stack later** collects components or serialized state at the component that will aggregate them.
+
+For tracker snapshot and merge behavior, see [Tracker federation](auxiliar/persistency.md#tracker-federation).
 
 ## Example class
 
@@ -37,12 +38,8 @@ For all the examples below, we will use this code:
 
 ## Combine first
 
-Join local components with `+` and train each on its own observations. When a
-node calls `aggregate()`, every participant receives an independent copy of the
-merged model in its existing store. Later training stays local until the next
-aggregation. A federation counts each prior contribution once when peers
-continue training or rejoin a group. Tracker snapshots preserve this history
-across `import_state()` and automatic restores with `persist.auto_load`.
+Join local components with `+`. Any member can call `aggregate()` to run the
+aggregation strategy over the group.
 
 Example 1:
 
@@ -58,10 +55,12 @@ Example 2:
 
 ## Stack later
 
-After each round, remote detectors can apply the binary returned by
-`aggregate(unstack=True)` with `load_binary()`. The next round adds their
-local updates since that published model. Without further training, repeating
-these rounds preserves the merged change history and counts.
+Call `stack()` on the component that will aggregate the state. Pass compatible
+components or the bytes returned by their `to_binary()` methods. For binary
+inputs, `stack()` creates components with `from_binary()`.
+
+`aggregate(unstack=True)` clears the caller's stack after aggregation. Remote
+components can apply the returned binary state with `load_binary()`.
 
 The diagram below shows the workflow:
 
