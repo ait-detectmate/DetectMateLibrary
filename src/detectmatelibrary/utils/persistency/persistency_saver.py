@@ -4,21 +4,28 @@ import json
 import signal
 import threading
 import zipfile
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable
+from hashlib import sha256
+from typing import Any, Callable, cast
 
 import fsspec
+import msgpack
 
 from detectmatelibrary.utils.persistency.data_structures.base import EventDataset
 from detectmatelibrary.utils.persistency.data_structures.trackers import (
     EventTracker,
     EventStabilityTracker,
 )
+from detectmatelibrary.utils.persistency.data_structures.trackers.stability.stability_tracker import (
+    restore_tracker_options,
+)
 from detectmatelibrary.utils.persistency.event_persistency import EventPersistency
+from detectmatelibrary.utils.persistency.federation import FederationRound
 from detectmatelibrary.tools.logging import logger
 
+_FEDERATION_FILE = "federation.msgpack"
 _BACKEND_REGISTRY: dict[str, type[EventDataset]] = {
     "EventTracker": EventTracker,
     "EventStabilityTracker": EventStabilityTracker,
@@ -55,13 +62,9 @@ def _safe_event_data_kwargs(ep: EventPersistency) -> dict[str, Any]:
     return safe
 
 
-def _serialize(ep: EventPersistency) -> dict[str, bytes]:
-    """Serialize EP state to {relative_path: bytes}.
-
-    Pure CPU — reads live ep state, does no I/O and does NOT reset the
-    events-since-save counter. Callers that persist a save reset the
-    counter themselves (see PersistencySaver.save).
-    """
+def _serialize_model(
+    ep: EventPersistency, extra_metadata: dict[str, Any] | None = None
+) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     event_backends: dict[str, str] = {}
     event_extensions: dict[str, str] = {}
@@ -74,8 +77,7 @@ def _serialize(ep: EventPersistency) -> dict[str, bytes]:
         files[f"events/{event_id}.{ext}"] = data_structure.dump()
 
     metadata = {
-        "version": 1,
-        "saved_at": datetime.now(timezone.utc).isoformat(),
+        **(extra_metadata or {}),
         "events_seen": list(ep.get_events_seen()),
         "event_templates": {str(k): v for k, v in ep.event_struct.templates.items()},
         "event_backends": event_backends,
@@ -83,6 +85,28 @@ def _serialize(ep: EventPersistency) -> dict[str, bytes]:
         "event_data_kwargs": _safe_event_data_kwargs(ep),
     }
     files["metadata.json"] = json.dumps(metadata, indent=2).encode()
+    return files
+
+
+def _serialize_round(round_: FederationRound) -> bytes:
+    data: bytes = msgpack.packb({
+        "model": _serialize_model(round_.model),
+        "contributions": {
+            key: _serialize_model(store) for key, store in round_.contributions.items()
+        },
+    }, use_bin_type=True)
+    return data
+
+
+def _serialize(ep: EventPersistency) -> dict[str, bytes]:
+    """Serialize the live model and its federation history."""
+    metadata = {"version": 1, "saved_at": datetime.now(timezone.utc).isoformat()}
+    files: dict[str, bytes] = {}
+    if ep._federation_round is not None:
+        lineage = _serialize_round(ep._federation_round)
+        files[_FEDERATION_FILE] = lineage
+        metadata["federation_checksum"] = sha256(lineage).hexdigest()
+    files.update(_serialize_model(ep, metadata))
     return files
 
 
@@ -109,41 +133,66 @@ class PersistencySaveError(Exception):
     """Raised when writing persisted state fails."""
 
 
+def _load_model(
+    read_file: Callable[[str], bytes], metadata: dict[str, Any], runtime_kwargs: dict[str, Any]
+) -> EventPersistency:
+    # Retain runtime options such as the detector's variable converter.
+    data_kwargs = restore_tracker_options({**runtime_kwargs, **metadata.get("event_data_kwargs", {})})
+    model = EventPersistency(event_data_kwargs=data_kwargs)
+    model.events_seen = set(metadata["events_seen"])
+    event_struct = model.event_struct
+    event_struct.templates = {
+        _coerce_event_id(k): v for k, v in metadata["event_templates"].items()
+    }
+    for event_id_str, backend_name in metadata["event_backends"].items():
+        event_id = _coerce_event_id(event_id_str)
+        ext = metadata["event_extensions"][event_id_str]
+        data = read_file(f"events/{event_id_str}.{ext}")
+        backend_cls = _get_backend_cls(backend_name)
+        event_struct.fast_persistency[event_id] = backend_cls.load(data, **data_kwargs)  # type: ignore
+    return model
+
+
+def _load_round(data: bytes, checksum: str, runtime_kwargs: dict[str, Any]) -> FederationRound:
+    if sha256(data).hexdigest() != checksum:
+        raise PersistencyLoadError("Federation history does not match the snapshot metadata")
+    lineage = msgpack.unpackb(data, raw=False)
+
+    def restore_model(files: dict[str, bytes]) -> EventPersistency:
+        return _load_model(files.__getitem__, json.loads(files["metadata.json"]), runtime_kwargs)
+
+    return FederationRound(
+        model=restore_model(lineage["model"]),
+        contributions={key: restore_model(files) for key, files in lineage["contributions"].items()},
+    )
+
+
 def _load(ep: EventPersistency, fs: Any, root: str) -> None:
+    def read_file(path: str) -> bytes:
+        with fs.open(f"{root}/{path}", "rb") as f:
+            return cast(bytes, f.read())
+
     meta_path = f"{root}/metadata.json"
     if not fs.exists(meta_path):
         raise PersistencyLoadError(
             f"No saved state found at '{root}' (metadata.json missing)"
         )
     try:
-        with fs.open(meta_path, "r") as f:
-            metadata = json.load(f)
-
-        ep.event_struct.fast_persistency = {}
-        ep.event_struct.templates = {}
-
-        ep.events_seen = set(metadata["events_seen"])
-        ep.event_struct.templates = {
-            _coerce_event_id(k): v for k, v in metadata["event_templates"].items()
-        }
-        global_kwargs = metadata.get("event_data_kwargs", {})
-        ep.event_struct.data_kwargs = global_kwargs
-
-        for event_id_str, backend_name in metadata["event_backends"].items():
-            event_id = _coerce_event_id(event_id_str)
-            ext = metadata["event_extensions"][event_id_str]
-            file_path = f"{root}/events/{event_id_str}.{ext}"
-            with fs.open(file_path, "rb") as f:
-                data = f.read()
-            backend_cls = _get_backend_cls(backend_name)
-            ep.event_struct.fast_persistency[event_id] = backend_cls.load(
-                data, **global_kwargs
-            )  # type: ignore
-
+        metadata = json.loads(read_file("metadata.json"))
+        runtime_kwargs = ep.event_struct.data_kwargs
+        model = _load_model(read_file, metadata, runtime_kwargs)
+        checksum = metadata.get("federation_checksum")
+        round_ = None
+        if checksum is not None:
+            round_ = _load_round(read_file(_FEDERATION_FILE), checksum, runtime_kwargs)
     except PersistencyLoadError:
         raise
     except Exception as e:
         raise PersistencyLoadError(f"Failed to restore state: {e}") from e
+
+    ep.event_struct = model.event_struct
+    ep.events_seen = model.events_seen
+    ep._federation_round = round_
 
 
 def _save_to_bytes(ep: EventPersistency) -> bytes:
@@ -157,15 +206,11 @@ def _save_to_bytes(ep: EventPersistency) -> bytes:
 
 def _load_from_bytes(ep: EventPersistency, data: bytes) -> None:
     """Restore EP state from a zip archive in memory."""
-    # reusing the same _save logic with an in-memory filesystem to avoid code duplication
-    from fsspec.implementations.memory import MemoryFileSystem
-    mem_fs = MemoryFileSystem()
-    root = "s"
-    mem_fs.makedirs(f"{root}/events", exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(data)) as zf:
-        for name in zf.namelist():
-            mem_fs.pipe(f"{root}/{name}", zf.read(name))
-    _load(ep, mem_fs, root)
+    try:
+        with closing(fsspec.filesystem("zip", fo=io.BytesIO(data), skip_instance_cache=True)) as fs:
+            _load(ep, fs, "")
+    except zipfile.BadZipFile as exc:
+        raise PersistencyLoadError("Persisted state must be a ZIP archive") from exc
 
 
 @dataclass

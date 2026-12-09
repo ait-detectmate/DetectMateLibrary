@@ -8,7 +8,7 @@ This module tests the BigramFrequencyDetector implementation including:
 - Input/output schema validation
 """
 
-from detectmatelibrary.bases.base_detectors import PersistConfig
+from detectmatelibrary.bases.base_detectors import PersistConfig, SingleStabilityTracker
 from detectmatelibrary.detectors.bigram_frequency_detector import (
     BigramFrequencyDetector, BigramFrequencyDetectorConfig
 )
@@ -27,26 +27,6 @@ import pytest
 time_test_mode()
 
 
-_SKIP_REPETITIONS_CONFIG = {
-    "detectors": {
-        "MultipleDetector": {
-            "method_type": "bigram_frequency_detector",
-            "auto_config": False,
-            "params": {"skip_repetitions": True},
-            "events": {
-                1: {
-                    "test": {
-                        "params": {},
-                        "variables": [{"pos": 1, "name": "test", "params": {}}],
-                        "header_variables": [{"pos": "level", "params": {}}],
-                    }
-                }
-            },
-        }
-    }
-}
-
-# Same parameters, but the configure phase picks the variables.
 _AUTO_SKIP_REPETITIONS_CONFIG = {
     "detectors": {
         "MultipleDetector": {
@@ -120,8 +100,73 @@ class TestBigramFrequencyDetectorInitialization:
         assert isinstance(detector.persistency.event_struct.fast_persistency, dict)
 
 
+class TestBigramFrequencyDetectorFederation:
+    def test_aggregate_counts_a_shared_value_once(self):
+        target = BigramFrequencyDetector(name="CustomInit", config=config)
+        source = BigramFrequencyDetector(name="CustomInit", config=config)
+        target.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        source.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        source.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
+
+        target.aggregate_strategy({target, source})
+
+        tracker = target.persistency.get_event_data(1)["sad"]
+        assert tracker.unique_set == {"ab", "ac"}
+        assert tracker.extra_state["freq"][-1] == {"a": 2}
+        assert tracker.extra_state["freq"]["a"] == {"b": 1, "c": 1}
+        assert tracker.extra_state["total_freq"]["a"] == 2
+
+    @pytest.mark.parametrize("via_binary", [False, True], ids=["local", "binary"])
+    @pytest.mark.parametrize("skip_repetitions", [True, False], ids=["distinct", "all-occurrences"])
+    def test_aggregate_counts_new_observations_in_later_rounds(self, via_binary, skip_repetitions):
+        cfg = BigramFrequencyDetectorConfig.from_dict(config, method_id="CustomInit")
+        cfg.skip_repetitions = skip_repetitions
+        left = BigramFrequencyDetector(name="CustomInit", config=cfg)
+        right = BigramFrequencyDetector(name="CustomInit", config=cfg)
+        left.train(sc.ParserSchema({"eventID": 1, "variables": ["ab"]}))
+        right.train(sc.ParserSchema({"eventID": 1, "variables": ["ac"]}))
+        if via_binary:
+            left.stack(right.to_binary())
+            right.load_binary(left.aggregate(unstack=True))
+        else:
+            (left + right).aggregate()
+
+        left.train(sc.ParserSchema({"eventID": 1, "variables": ["ad"]}))
+        for value in ("ad", "ab", "ae"):
+            right.train(sc.ParserSchema({"eventID": 1, "variables": [value]}))
+
+        if via_binary:
+            left.stack(right.to_binary())
+            right.load_binary(left.aggregate(unstack=True))
+        else:
+            left.aggregate()
+
+        shared_count = 1 if skip_repetitions else 2
+        expected = {"b": shared_count, "c": 1, "d": shared_count, "e": 1}
+        for detector in (left, right):
+            tracker = detector.persistency.get_event_data(1)["sad"]
+            assert tracker.extra_state["freq"]["a"] == expected
+            assert tracker.extra_state["total_freq"]["a"] == sum(expected.values())
+            assert len(tracker.change_series) == 6
+
+
 class TestBigramFrequencyDetectorTraining:
-    """Test BigramFrequencyDetector training functionality."""
+    @pytest.mark.parametrize("skip_repetitions, aaa_count", [(True, 1), (False, 2)])
+    def test_training_counts_each_eligible_occurrence_once(self, skip_repetitions, aaa_count):
+        cfg = BigramFrequencyDetectorConfig.from_dict(config, method_id="CustomInit")
+        cfg.skip_repetitions = skip_repetitions
+        detector = BigramFrequencyDetector(name="CustomInit", config=cfg)
+        for value in ("aaa", "ab", "aaa"):
+            detector.train(sc.ParserSchema({"eventID": 1, "variables": [value]}))
+
+        tracker = detector.persistency.get_event_data(1)["sad"]
+        assert tracker.extra_state["freq"] == {
+            -1: {"a": aaa_count + 1},
+            "a": {"a": 2 * aaa_count, -1: aaa_count, "b": 1},
+            "b": {-1: 1},
+        }
+        assert tracker.extra_state["total_freq"] == {-1: aaa_count + 1, "a": 3 * aaa_count + 1, "b": 1}
+        assert len(tracker.change_series) == 3
 
     def test_train_multiple_values(self):
         """Test training with multiple different values."""
@@ -281,16 +326,10 @@ class TestBigramFrequencyDetectorEndToEnd:
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
         detector1 = BigramFrequencyDetector(
-            config=BigramFrequencyDetectorConfig(
-                skip_repetitions=False,
-                allow_fed=True,
-            )
+            config=BigramFrequencyDetectorConfig(skip_repetitions=False)
         )
         detector2 = BigramFrequencyDetector(
-            config=BigramFrequencyDetectorConfig(
-                skip_repetitions=False,
-                allow_fed=True,
-            )
+            config=BigramFrequencyDetectorConfig(skip_repetitions=False)
         )
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
@@ -430,46 +469,6 @@ def _parser_data(event_id, level, var_value):
     })
 
 
-class TestBigramFrequencyDetectorTrainBugFixes:
-    def test_first_occurrence_of_new_event_is_trained(self):
-        """Review #4: the very first training call for a new EventID must
-        update the per-variable freq table."""
-        detector = BigramFrequencyDetector(config=config, name="MultipleDetector")
-        detector.train(_parser_data(1, "INFO", "abc"))
-
-        event_data = detector.persistency.get_event_data(1)
-        # 'test' is the variable at pos 1, configured in `config` fixture
-        tracker = event_data["test"]
-        freq = tracker.extra_state.get("freq", {})
-        # "abc" produces bigrams: (-1,'a'), ('a','b'), ('b','c'), ('c',-1)
-        assert "a" in freq
-        assert "b" in freq["a"]
-        assert freq["a"]["b"] == 1
-
-    def test_skip_repetitions_does_not_skip_first_occurrence(self):
-        """skip_repetitions must train on the first occurrence of a value even
-        when the event was just registered."""
-        detector = BigramFrequencyDetector(config=_SKIP_REPETITIONS_CONFIG, name="MultipleDetector")
-        detector.train(_parser_data(1, "INFO", "abc"))
-
-        tracker = detector.persistency.get_event_data(1)["test"]
-        freq = tracker.extra_state.get("freq", {})
-        # First occurrence must still be trained: "abc" should produce the bigrams above
-        assert freq.get("a", {}).get("b") == 1
-
-    def test_skip_repetitions_skips_repeat_value(self):
-        """A repeated value with skip_repetitions=True must not double-count
-        bigrams."""
-        detector = BigramFrequencyDetector(config=_SKIP_REPETITIONS_CONFIG, name="MultipleDetector")
-        detector.train(_parser_data(1, "INFO", "abc"))
-        detector.train(_parser_data(1, "INFO", "abc"))  # same value
-
-        tracker = detector.persistency.get_event_data(1)["test"]
-        freq = tracker.extra_state.get("freq", {})
-        # Only one training pass should have happened: ('a','b') count is 1, not 2
-        assert freq.get("a", {}).get("b") == 1
-
-
 class TestBigramFrequencyDetectorDetectFixes:
     def test_detect_helper_survives_missing_variable(self):
         """Review #5: variables.get(var_name) returning None must not raise."""
@@ -540,64 +539,55 @@ class TestBigramFrequencyDetectorDetectFixes:
         assert result is False
 
 
+def test_bigram_tracker_uses_manager_for_training_and_restore(monkeypatch):
+    def fail_on_detector_construction(*args, **kwargs):
+        raise AssertionError("Creating a Bigram tracker constructed a detector")
+
+    monkeypatch.setattr(BigramFrequencyDetector, "__init__", fail_on_detector_construction)
+    tracker = SingleStabilityTracker(add_value_fn="BigramFrequencyDetector")
+    tracker.add_value("ab")
+    restored = SingleStabilityTracker.from_state(tracker.to_state())
+    restored.add_value("ac")
+
+    assert restored.unique_set == {"ab", "ac"}
+    assert restored.extra_state["freq"]["a"] == {"b": 1, "c": 1}
+
+
 class TestBigramFrequencyDetectorPersistenceRoundTrip:
-    def test_freq_table_survives_save_and_load(self):
-        """The learned bigram model must round-trip through
-        PersistencySaver."""
-        base_path = "memory://bigram_roundtrip/state"
-
-        cfg_dict = {
-            "detectors": {
-                "MultipleDetector": {
-                    "method_type": "bigram_frequency_detector",
-                    "auto_config": False,
-                    "persist": {"path": base_path},
-                    "params": {},
-                    "events": {
-                        1: {
-                            "test": {
-                                "params": {},
-                                "variables": [{"pos": 1, "name": "test", "params": {}}],
-                                "header_variables": [{"pos": "level", "params": {}}],
-                            }
-                        }
-                    },
-                }
-            }
+    def test_import_rebuilds_legacy_distinct_counts_from_saved_values(self):
+        source = BigramFrequencyDetector(name="CustomInit", config=config)
+        for value in ("ab", "ac"):
+            source.train(sc.ParserSchema({"eventID": 1, "variables": [value]}))
+        tracker = source.persistency.get_event_data(1)["sad"]
+        tracker.extra_state = {
+            "freq": {-1: {"a": 3}, "a": {"b": 1, "c": 2}, "b": {-1: 1}, "c": {-1: 2}},
+            "total_freq": {-1: 3, "a": 3, "b": 1, "c": 2},
         }
-        det1 = BigramFrequencyDetector(config=cfg_dict, name="MultipleDetector")
-        det1.train(_parser_data(1, "INFO", "abc"))
-        det1.train(_parser_data(1, "INFO", "abd"))
-        assert det1.saver is not None
-        det1.saver.save()
-        det1.saver.stop()
 
-        cfg_dict_reload = {
-            "detectors": {
-                "MultipleDetector": {
-                    "method_type": "bigram_frequency_detector",
-                    "auto_config": False,
-                    "persist": {"path": base_path, "auto_load": True},
-                    "params": {},
-                    "events": {
-                        1: {
-                            "test": {
-                                "params": {},
-                                "variables": [{"pos": 1, "name": "test", "params": {}}],
-                                "header_variables": [{"pos": "level", "params": {}}],
-                            }
-                        }
-                    },
-                }
-            }
+        restored = BigramFrequencyDetector(name="CustomInit", config=config)
+        restored.import_state(source.export_state())
+
+        tracker = restored.persistency.get_event_data(1)["sad"]
+        assert tracker.extra_state["freq"] == {
+            -1: {"a": 2}, "a": {"b": 1, "c": 1}, "b": {-1: 1}, "c": {-1: 1},
         }
-        det2 = BigramFrequencyDetector(config=cfg_dict_reload, name="MultipleDetector")
+        assert tracker.extra_state["total_freq"] == {-1: 2, "a": 2, "b": 1, "c": 1}
+        assert len(tracker.change_series) == 2
 
-        a_tracker = det1.persistency.get_event_data(1)["test"]
-        b_tracker = det2.persistency.get_event_data(1)["test"]
-        assert b_tracker.extra_state.get("freq") == a_tracker.extra_state.get("freq")
-        assert b_tracker.extra_state.get("total_freq") == a_tracker.extra_state.get("total_freq")
-        det2.saver.stop()
+    def test_count_triggered_snapshot_contains_the_latest_frequencies(self, tmp_path):
+        cfg = BigramFrequencyDetectorConfig.from_dict(config, method_id="MultipleDetector")
+        cfg.skip_repetitions = False
+        cfg.persist = PersistConfig(path=str(tmp_path), events_until_save=2)
+        reload_cfg = cfg.model_copy(update={"persist": PersistConfig(path=str(tmp_path), auto_load=True)})
+
+        with BigramFrequencyDetector(name="MultipleDetector", config=cfg) as source:
+            source.train(_parser_data(1, "INFO", "abc"))
+            source.train(_parser_data(1, "INFO", "abd"))
+            expected = source.persistency.get_event_data(1)["test"].extra_state
+
+            with BigramFrequencyDetector(name="MultipleDetector", config=reload_cfg) as restored:
+                tracker = restored.persistency.get_event_data(1)["test"]
+                assert tracker.extra_state == expected
 
 
 class TestBigramFrequencyDetectorPerVarIsolation:

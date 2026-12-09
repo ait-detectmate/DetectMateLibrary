@@ -81,6 +81,41 @@ Common methods:
 --8<-- "docs/examples/others/persistency.py:example_2"
 ```
 
+### Merging tracker state
+
+`target.combine(source)` updates and returns `target`. It copies branches found
+only in `source` and merges matching trackers by event ID and variable name.
+It also combines the observed event IDs, including events with no variables.
+When both stores have a template for an event, the source template wins.
+
+Matching trackers combine their known values. Value ranges keep the outer
+extrema. Bigram frequency trackers merge according to their `skip_repetitions`
+setting. [Bigram Frequency Detector](../detectors/bigram_frequency.md)
+
+Change histories and timestamps are appended in merge order. Each history keeps
+the changes recorded within its original stream. Merging state leaves the
+ingest counter at its current value.
+
+### Tracker federation
+
+Tracker detectors inherit their federation hooks from
+`base_detectors.TrackerDetector`. It merges their event and variable trackers in
+memory and publishes an independent copy to each participant's existing store.
+Training after a merge stays local until the next round.
+
+Binary transfers use the same ZIP format as `export_state()` with no path.
+Snapshots of a federated store include the last published model and its
+contributions with their IDs. `load_binary()`, `import_state()`, and
+`persist.auto_load` restore this history. When a detector rejoins, aggregation
+adds missing prior contributions and local updates since that detector's last
+published model.
+
+In stack-later rounds, remote detectors apply the result of
+`aggregate(unstack=True)` with `load_binary()`. Repeating rounds from the
+published model with no further training preserves the merged change histories
+and counts. Snapshots without federation history still load and join as
+independent models. [Federation workflows](../federation.md)
+
 ### Available backends
 
 | Class | Use when |
@@ -125,12 +160,12 @@ taking a manual snapshot), use the standalone functions directly:
 --8<-- "docs/examples/others/persistency.py:example_5"
 ```
 
-`save` writes the same format as `PersistencySaver` and resets
-`ep._events_since_save`. When called without a path it returns the state as a
-zip archive in memory. `load` accepts either a path string or the bytes
-returned by `save`; it raises `PersistencyLoadError` if no state exists at the
-path, restores `event_data_class` and `event_data_kwargs` from metadata, and
-clears any existing state in `ep` before loading.
+`save` writes the same format as `PersistencySaver`. A call without a path
+returns the state as a ZIP archive in memory. `load` accepts either a path
+string or the bytes returned by `save`. It restores the event trackers and
+their saved settings, keeps runtime options such as the variable converter,
+and replaces the existing state in `ep` after the snapshot loads. A missing
+snapshot or invalid ZIP archive raises `PersistencyLoadError`.
 
 Both functions are **not thread-safe** when called concurrently with a running
 `PersistencySaver` on the same `ep`. Use the detector-level wrappers below
@@ -146,9 +181,8 @@ the methods on the detector object directly, with no need to access
 --8<-- "docs/examples/others/persistency.py:example_6"
 ```
 
-Both methods are thread-safe: they hold the saver lock while a
-`PersistencySaver` is running. Only tracker detectors have state; on any other
-component `export_state()` returns `None` and `import_state()` does nothing.
+Both methods hold the event store's lock while accessing state. Tracker
+detectors provide these state operations through `TrackerDetector`.
 
 ### Storage backends (fsspec)
 
@@ -180,10 +214,16 @@ use, and `self.auto_conf_persistency`, the configure-phase store. Override
 `self._new_store()` for any extra store. Without a `persist:` block,
 `self.saver` stays `None`.
 
+A detector can provide per-variable tracker hooks through a
+`_new_tracker_manager()` class method. The method accepts the saved detector
+configuration and can use defaults for standalone trackers. The Bigram
+Frequency Detector uses this factory to create `BigramTrackerManager`, which
+records observations, merges frequency tables, and restores saved tracker state.
+
 Rebuild fields derived from the stores (a count vector, a window length) in
 `_sync_from_state()`. `TrackerDetector` calls it at the end of `__init__`
-(after a possible `auto_load`), after `import_state()`, on the detector
-`from_binary()` returns, and on every component after `aggregate_strategy()`.
+(after a possible `auto_load`), after `import_state()` or `load_binary()`, and
+on every component after `aggregate_strategy()`.
 The first call runs inside `TrackerDetector.__init__`, so anything it reads or
 writes must exist before `super().__init__()` returns: declare it as a class
 attribute or assign it before the call.

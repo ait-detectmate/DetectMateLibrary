@@ -10,12 +10,9 @@ from detectmatelibrary.utils.persistency.data_structures.trackers import (
     SingleStabilityTracker,
     EventStabilityTracker
 )
-from detectmatelibrary.utils.persistency.slow_persistency import SlowPersistency, Manager
-from detectmatelibrary.utils.persistency.basic_persistency import PersistencyStruct, get_all_variables
+from detectmatelibrary.utils.persistency.data_structures.trackers.rle_list import RLEList
 
 import pytest
-import polars as pl
-import os
 
 
 # Sample test data - variables is a list, not a dict
@@ -39,87 +36,6 @@ SAMPLE_EVENT_3 = {
     "variables": ["bob", "192.168.1.2"],
     "named_variables": {"timestamp": "2024-01-01 10:02:00"},
 }
-
-
-class TestSlowPersisntecy:
-    def test_buffer(self) -> None:
-        persistency = SlowPersistency(columns=[], file_manager=Manager, buffer_size=2)
-
-        persistency.add(["a", 2])
-        assert len(persistency.buffer) == 1
-
-        persistency.add(["b", 1])
-        assert len(persistency.buffer) == 0
-        assert len(persistency.file_manager.test_buffer) == 3
-
-        persistency.add(["c", 1])
-        assert len(persistency.buffer) == 1
-        assert len(persistency.file_manager.test_buffer) == 3
-
-        persistency.push_buffer()
-        assert len(persistency.buffer) == 0
-        assert len(persistency.file_manager.test_buffer) == 4
-
-    def test_csv_frame_file(self) -> None:
-        persistency = SlowPersistency(columns=["char", "int"], buffer_size=2)
-        persistency.add(["a", 2])
-        persistency.add(["b", 2])
-
-        assert os.path.exists(persistency.path)
-
-        df = persistency.load()
-        expected = pl.DataFrame({"char": ["a", "b"], "int": [2, 2]})
-        assert df.equals(expected)
-
-        persistency.reset()
-        assert not os.path.exists(persistency.path)
-
-    def test_transfer(self) -> None:
-        persistency = SlowPersistency(columns=["char", "int"], buffer_size=2)
-        persistency.add(["a", 2])
-        persistency.add(["b", 2])
-
-        df = persistency.load()
-
-        assert len(df) == 2
-        assert persistency == SlowPersistency.from_dataframe(df)
-
-
-class TestPersistencyStruct:
-    def test_add_slow(self) -> None:
-        pers_struct = PersistencyStruct(do_slow_pers=True)
-        vars = get_all_variables(
-            variables=["a", "b"],
-            log_format_variables={"hi": 2},
-            variable_blacklist=[]
-        )
-
-        pers_struct.update_data_structure(
-            event_id="E01", variables=vars, template="as", timestamp=None
-        )
-
-        df = pers_struct.get_data()
-
-        assert df["EventIDs"][0] == "E01"
-        assert len(df) == 1
-        pers_struct.slow_persistency  # no raise issue
-
-    def test_add_slow_disable(self) -> None:
-        pers_struct = PersistencyStruct(do_slow_pers=False)
-        vars = get_all_variables(
-            variables=["a", "b"],
-            log_format_variables={"hi": 2},
-            variable_blacklist=[]
-        )
-
-        pers_struct.update_data_structure(
-            event_id="E01", variables=vars, template="as", timestamp=None
-        )
-
-        df = pers_struct.get_data()
-        assert df.shape[0] == 0
-        with pytest.raises(AttributeError):
-            pers_struct.slow_persistency
 
 
 class TestEventPersistency:
@@ -229,6 +145,7 @@ class TestEventPersistency:
 
 class TestEventPersistencyIntegration:
     """Integration tests for EventPersistency with different backends."""
+
     def test_tracker_backend_full_workflow(self):
         """Test complete workflow with Tracker backend."""
         persistency = EventPersistency()
@@ -339,3 +256,82 @@ class TestAggregationUsage:
 
         assert persistency == persistency2
         assert persistency != persistency3
+
+
+class TestEventPersistencyCombine:
+    def test_merges_branches_and_histories_without_replay(self, monkeypatch):
+        kwargs = {"classification": {"time": True}}
+        target = EventPersistency(event_data_kwargs=kwargs)
+        source = EventPersistency(event_data_kwargs=kwargs)
+        target.ingest_event(1, "old template", ["a"], {"left": "left"}, timestamp=1)
+        source.ingest_event(1, "new template", ["a"], {"right": "right"}, timestamp=2)
+        source.ingest_event(1, "new template", ["b"], timestamp=3)
+        source.ingest_event("1", "another event", ["c"], timestamp=4)
+        source.ingest_event("empty", "event without variables")
+
+        def fail_on_replay(*args, **kwargs):
+            pytest.fail("Merging replayed observations")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(target, "ingest_event", fail_on_replay)
+            patch.setattr(RLEList, "__iter__", fail_on_replay)
+            assert target.combine(source) is target
+
+        assert target.get_events_seen() == {1, "1", "empty"}
+        assert target.get_event_templates() == {1: "new template", "1": "another event"}
+        assert target.get_event_data("empty") is None
+        data = target.get_event_data(1)
+        assert set(data) == {"left", "right", "var_0"}
+        assert data["var_0"].unique_set == {"a", "b"}
+        assert data["var_0"].change_series.runs() == [(True, 3)]
+        assert data["var_0"].timestamps == [1, 2, 3]
+        assert target.events_since_save == 1
+
+    def test_merged_trackers_can_be_updated_independently(self):
+        target = EventPersistency()
+        source = EventPersistency()
+        target.ingest_event(1, "example", ["target"])
+        source.ingest_event(1, "example", ["source"], {"new": "value"})
+        source.ingest_event(2, "new event", ["source"])
+
+        target.combine(source)
+        target.ingest_event(1, "example", ["another"], {"new": "another"})
+        source.ingest_event(2, "new event", ["later"])
+
+        assert target.get_event_data(1)["var_0"].unique_set == {"target", "source", "another"}
+        assert target.get_event_data(1)["new"].unique_set == {"value", "another"}
+        assert source.get_event_data(1)["var_0"].unique_set == {"source"}
+        assert source.get_event_data(1)["new"].unique_set == {"value"}
+        assert target.get_event_data(2)["var_0"].unique_set == {"source"}
+
+    def test_combines_value_ranges_as_extrema(self):
+        kwargs = {"add_value_fn": "ValueRangeDetector"}
+        target = EventPersistency(event_data_kwargs=kwargs)
+        source = EventPersistency(event_data_kwargs=kwargs)
+        for value in (2, 8):
+            target.ingest_event(1, "number", [value])
+        for value in (1, 10):
+            source.ingest_event(1, "number", [value])
+
+        target.combine(source)
+        target.combine(target)
+        target.ingest_event(1, "number", [5])
+
+        tracker = target.get_event_data(1)["var_0"]
+        assert tracker.unique_set == {1, 10}
+        assert tracker.change_series.runs() == [(True, 4), (False, 1)]
+
+    def test_incompatible_trackers_leave_destination_unchanged(self):
+        target = EventPersistency()
+        source = EventPersistency(event_data_kwargs={"add_value_fn": "ValueRangeDetector"})
+        target.ingest_event(1, "original", ["word"])
+        source.ingest_event(2, "other event", [2])
+        source.ingest_event(1, "number", [3])
+
+        with pytest.raises(ValueError, match="incompatible"):
+            target.combine(source)
+
+        assert target.get_events_seen() == {1}
+        assert target.get_event_templates() == {1: "original"}
+        assert list(target.get_events_data()) == [1]
+        assert target.get_event_data(1)["var_0"].unique_set == {"word"}
