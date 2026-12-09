@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from detectmatelibrary import schemas
+from detectmatelibrary.common.core import CoreComponent
 from detectmatelibrary.detectors import (
     BigramFrequencyDetector,
     CharsetDetector,
@@ -21,7 +22,7 @@ from detectmatelibrary.detectors.deeplog_detector import DeeplogDetectorConfig
 from detectmatelibrary.detectors.logbert_detector import LogBertDetectorConfig
 from detectmatelibrary.detectors.random_detector import RandomDetectorConfig
 from detectmatelibrary.detectors.rule_detector import RuleDetectorConfig
-from detectmatelibrary.base_detectors import (
+from detectmatelibrary.bases.base_detectors import (
     PersistConfig,
     StabilityAutoConfigParams,
     TrackerDetector,
@@ -84,29 +85,49 @@ class TestSyncFromState:
         assert det.synced == 1
         assert det.persistency.get_events_seen() == {1}
 
-    def test_runs_on_the_detector_from_binary_returns(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.chdir(tmp_path)  # the slow store writes .temp/ CSVs here
-        source = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
+    def test_runs_on_the_detector_from_binary_returns(self) -> None:
+        source = _Recorder()
         source.train(_event(1))
+
+        assert _Recorder.from_binary is CoreComponent.from_binary
         restored = source.from_binary(source.to_binary())
+
+        assert restored is not source
         assert restored.synced == 2
         assert restored.persistency.get_events_seen() == {1}
 
-    def test_runs_on_every_component_after_aggregate(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.chdir(tmp_path)
-        a = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
-        b = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
+    def test_runs_after_loading_binary_into_existing_detector(self) -> None:
+        source = _Recorder()
+        source.train(_event(1))
+        target = _Recorder()
+        target.train(_event(2))
+
+        target.load_binary(source.to_binary())
+
+        assert target.synced == 2
+        assert target.persistency.get_events_seen() == {1}
+
+    def test_load_binary_keeps_state_when_snapshot_is_invalid(self) -> None:
+        target = _Recorder()
+        target.train(_event(1))
+
+        with pytest.raises(PersistencyLoadError, match="ZIP archive"):
+            target.load_binary(b"invalid snapshot bytes")
+
+        assert target.synced == 1
+        assert target.persistency.get_events_seen() == {1}
+
+    def test_runs_on_every_component_after_aggregate(self) -> None:
+        a = _Recorder()
+        b = _Recorder()
         a.train(_event(1))
         b.train(_event(2))
         a + b
         a.aggregate()
         assert (a.synced, b.synced) == (2, 2)
-        assert a.persistency is b.persistency
+        assert a.persistency is not b.persistency
         assert a.persistency.get_events_seen() == {1, 2}
+        assert b.persistency.get_events_seen() == {1, 2}
 
 
 class TestNewStore:
@@ -145,44 +166,34 @@ class TestPersist:
         assert det.persistency.get_events_seen() == {1}
 
 
-class TestFinalizeFederation:
-    def test_removes_the_slow_table_with_allow_fed(
+class TestFederationStorage:
+    def test_savers_write_each_nodes_own_model_after_aggregation(self, tmp_path: Path) -> None:
+        config = TrackerDetectorConfig(persist=PersistConfig(path=str(tmp_path)))
+        with _Recorder(name="left", config=config) as left, _Recorder(name="right", config=config) as right:
+            left.train(_event(1))
+            right.train(_event(2))
+            (left + right).aggregate()
+
+            left.train(_event(3))
+            right.train(_event(4))
+
+        for name, expected in (("left", {1, 2, 3}), ("right", {1, 2, 4})):
+            restored = _Recorder()
+            restored.import_state(str(tmp_path / name))
+            assert restored.persistency.get_events_seen() == expected
+
+    def test_federation_does_not_create_temporary_files(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.chdir(tmp_path)
-        det = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
+        det = _Recorder()
         det.train(_event(1))
-        assert (tmp_path / ".temp").exists()
-        det.finalize_federation()
-        assert not (tmp_path / ".temp").exists()
+        receiver = _Recorder()
+        receiver.stack(det.to_binary())
+        receiver.aggregate()
 
-    def test_is_a_no_op_without_allow_fed(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.chdir(tmp_path)
-        (tmp_path / ".temp").mkdir()
-        (tmp_path / ".temp" / ".keep.csv").write_text("")
-        _Recorder().finalize_federation()
-        assert (tmp_path / ".temp" / ".keep.csv").exists()
-
-    def test_does_not_raise_when_allow_fed_is_set_after_construction(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.chdir(tmp_path)
-        det = _Recorder(config=TrackerDetectorConfig(allow_fed=False))
-        det.config.allow_fed = True
-        det.finalize_federation()
-
-    def test_removes_the_slow_table_when_allow_fed_is_cleared_after_construction(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.chdir(tmp_path)
-        det = _Recorder(config=TrackerDetectorConfig(allow_fed=True))
-        det.train(_event(1))
-        assert (tmp_path / ".temp").exists()
-        det.config.allow_fed = False
-        det.finalize_federation()
-        assert not (tmp_path / ".temp").exists()
+        assert receiver.persistency.get_events_seen() == {1}
+        assert list(tmp_path.iterdir()) == []
 
 
 _TRACKER_DETECTORS = [

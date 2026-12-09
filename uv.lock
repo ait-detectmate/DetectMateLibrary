@@ -751,7 +751,7 @@ dev = [
 requires-dist = [
     { name = "detectmatelibrary", extras = ["alertbert"], marker = "extra == 'full'" },
     { name = "detectmatelibrary", extras = ["llm"], marker = "extra == 'full'" },
-    { name = "detectmateperformance", specifier = ">=0.2.0" },
+    { name = "detectmateperformance", specifier = ">=0.2.1" },
     { name = "flax", specifier = ">=0.12.8" },
     { name = "fsspec", specifier = ">=2024.1.0" },
     { name = "jax", specifier = ">=0.11.0" },

@@ -5,7 +5,8 @@ The files in tests/test_data/pre_tracker_state/ were written by
 at fa3f4a1), by ``write_fixtures()`` below. Never regenerate them with newer
 code: their whole point is to be old. Users upgrade with ``persist:``
 directories written by that code, and the refactor must not change the
-format.
+format. One retired detector parameter was removed from the charset
+archive after capture.
 """
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from detectmatelibrary.detectors.event_sequence_detector import (
     EventSequenceDetector,
     EventSequenceDetectorConfig,
 )
+from detectmatelibrary.utils.sequence_encoding import decode_count_vec, encode_count_vec
 
 FIXTURES = Path(__file__).parent.parent / "test_data" / "pre_tracker_state"
 
@@ -94,15 +96,42 @@ class TestPreTrackerState:
         assert not _alerts(restored, "bob")
         assert _alerts(restored, "zed")
 
+    def test_snapshot_restores_with_retired_tracker_parameters(self) -> None:
+        source = _charset()
+        source.train(_event(1, ["bob"]))
+        config = source.persistency.event_struct.data_kwargs["detector_config"]
+        entry = config["detectors"]["CharsetDetector"]
+        current_params = entry["params"].copy()
+        entry["params"]["retired_option"] = True
+        entry["retired_option"] = True
+
+        restored = _charset()
+        restored.import_state(source.export_state())
+
+        saved = restored.persistency.event_struct.data_kwargs["detector_config"]
+        tracker = restored.persistency.get_event_data(1)["user"]
+        tracker_config = tracker.to_state()["detector_config"]
+        for config in (saved, tracker_config):
+            restored_entry = config["detectors"]["CharsetDetector"]
+            assert "retired_option" not in restored_entry
+            assert restored_entry["params"] == current_params
+        assert not _alerts(restored, "bob")
+
     def test_event_sequence_adopts_the_saved_length(self) -> None:
         restored = _restore(_sequence(fixed_window_size=4), "event_sequence")
         assert restored.config.fixed_window_size == 3
         assert restored.get_known_sequences() == {(1, 2, 3), (2, 3, 1), (3, 1, 2)}
 
-    def test_ecvc_rebuilds_the_same_count_vectors(self) -> None:
+    def test_ecvc_rebuilds_the_old_count_vectors(self) -> None:
+        # Count vectors gained two leading slots for eventIDs -2 and -1 after these
+        # fixtures were written; the saved ones lack them, so ECVC must be retrained.
         restored = _restore(_ecvc(), "ecvc")
         fresh = _trained()["ecvc"]
-        assert restored.persistency.get_events_seen() == fresh.persistency.get_events_seen()
+        assert restored.persistency.get_events_seen() == {
+            encode_count_vec(size, counts[2:])
+            for size, counts in map(decode_count_vec, fresh.persistency.get_events_seen())
+        }
         assert restored.count_vecs is not None and fresh.count_vecs is not None
-        assert np.array_equal(restored.count_vecs, fresh.count_vecs)
+        assert not fresh.count_vecs[:, :2].any()
+        assert np.array_equal(restored.count_vecs, fresh.count_vecs[:, 2:])
         assert restored.threshold == fresh.threshold

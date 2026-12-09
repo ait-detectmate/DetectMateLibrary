@@ -1,5 +1,6 @@
 
 from detectmatelibrary.detectors.ecvc_detector import ECVCOp, ECVCDetectorConfig, ECVCDetector, SessionWindows
+from detectmatelibrary.detectors.scvs_detector import SCVSDetector, SCVSDetectorConfig
 from detectmatelibrary.utils.sequence_encoding import count_events, encode_count_vec
 from detectmatelibrary.parsers.template_matcher import MatcherParser
 from detectmatelibrary.helper.from_to import From
@@ -18,24 +19,29 @@ class TestECVCOP:
         input_ = [
             schemas.ParserSchema({"eventID": i}) for i in [0, 1, 4, 0]
         ]
-        expected = tuple([2, 1, 0, 0, 1])
+        expected = tuple([0, 0, 2, 1, 0, 0, 1])
 
         assert ECVCOp.build_count_vec(input_) == expected
 
     def test_count_events(self):
-        assert count_events([0, 1, 4, 0]) == (2, 1, 0, 0, 1)
-        assert count_events([3]) == (0, 0, 0, 1)
+        assert count_events([0, 1, 4, 0]) == (0, 0, 2, 1, 0, 0, 1)
+        assert count_events([3]) == (0, 0, 0, 0, 0, 1)
 
     def test_build_one_vec(self):
         input_ = [
             schemas.ParserSchema({"eventID": i}) for i in [0, 1, 4, 0]
         ]
 
-        expected = np.array([2, 1, 0, 0, 1, 0, 0, 0])
+        expected = np.array([0, 0, 2, 1, 0, 0, 1, 0])
         assert np.array_equal(ECVCOp.build_one_vec(input_, 8), expected)
 
-        expected = np.array([2, 1, 0, 0, 1])
+        expected = np.array([0, 0, 2, 1, 0, 0, 1])
         assert np.array_equal(ECVCOp.build_one_vec(input_, 3), expected)
+
+    def test_build_one_vec_counts_like_count_events(self):
+        """ECVC counts a window at detection as it was counted in training."""
+        for events in ([3, -1, 3, 5], [-1, 2], [-2, 4, -1, 0]):
+            assert tuple(ECVCOp.events_vec(events, 0)) == count_events(events)
 
     def test_init_count_matrix(self):
         input_ = [
@@ -173,6 +179,59 @@ class TestECVC:
             assert ecvc.detect(window, schemas.DetectorSchema()) == expected
 
 
+# Windows that hold unparsed lines: eventID -1 (no template) and -2 (no message field).
+UNPARSED_WINDOWS = [[3, -1, 3, 5], [-1, 2, 2, 2], [5, 5, -1, -1], [-2, 1, -1, 4], [0, 1, 2, 3]]
+
+
+class TestUnparsedLines:
+    """ECVC and SCVS count a window the same way, so ECVC's alerts nest in
+    SCVS's."""
+
+    def test_learned_window_with_unparsed_lines_never_alerts(self):
+        # threshold_method "default" sets the threshold to 0: any unlearned vector alerts.
+        ecvc = ECVCDetector(config=ECVCDetectorConfig(window_size=4, threshold_method="default"))
+        scvs = SCVSDetector(config=SCVSDetectorConfig(window_size=4))
+        for window in UNPARSED_WINDOWS:
+            ecvc.train(_window(window))
+            scvs.train(_window(window))
+        ecvc.post_train()
+
+        for window in UNPARSED_WINDOWS:
+            assert not ecvc.detect(_window(window), schemas.DetectorSchema()), window
+            assert not scvs.detect(_window(window), schemas.DetectorSchema()), window
+
+    def test_unparsed_line_is_not_another_event(self):
+        ecvc = ECVCDetector(config=ECVCDetectorConfig(window_size=2, threshold_method="default"))
+        scvs = SCVSDetector(config=SCVSDetectorConfig(window_size=2))
+        ecvc.train(_window([3, 3]))
+        scvs.train(_window([3, 3]))
+        ecvc.post_train()
+
+        assert ecvc.detect(_window([3, -1]), schemas.DetectorSchema())
+        assert scvs.detect(_window([3, -1]), schemas.DetectorSchema())
+
+    @pytest.mark.parametrize("threshold_method", ["mean", "default"])
+    @pytest.mark.parametrize("lowest", [-1, -2])
+    def test_every_ecvc_alert_is_an_scvs_alert(self, threshold_method, lowest):
+        rng = np.random.default_rng(0)
+        windows = [_window(rng.integers(lowest, 6, 10).tolist()) for _ in range(300)]
+        ecvc = ECVCDetector(config=ECVCDetectorConfig(
+            window_size=10, validation_per=0.5, threshold_method=threshold_method
+        ))
+        scvs = SCVSDetector(config=SCVSDetectorConfig(window_size=10))
+        for window in windows[:150]:
+            ecvc.train(window)
+            scvs.train(window)
+        ecvc.post_train()
+
+        ecvc_alerts = {i for i, w in enumerate(windows) if ecvc.detect(w, schemas.DetectorSchema())}
+        scvs_alerts = {i for i, w in enumerate(windows) if scvs.detect(w, schemas.DetectorSchema())}
+        assert ecvc_alerts  # the windows do exercise detection
+        assert ecvc_alerts <= scvs_alerts
+        if threshold_method == "default":
+            assert ecvc_alerts == scvs_alerts
+
+
 def _row_loop_score(y, matrix):
     """calculate_score before vectorising: one row of matrix at a time."""
     pad = np.zeros((matrix.shape[0], y.shape[0] - matrix.shape[1]))
@@ -214,7 +273,6 @@ PIPELINE_CONFIG = {
         "ECVCDetector_fed": {
             "method_type": "ecvc_detector_detector",
             "window_size": 10,
-            "allow_fed": True,
             "seed": 0,
             "validation_per": 0.,
             "threshold_method": "mean",
@@ -282,26 +340,44 @@ def _window(event_ids):
 
 
 def _fed_detector(window_size):
-    return ECVCDetector(config=ECVCDetectorConfig(window_size=window_size, allow_fed=True))
+    return ECVCDetector(config=ECVCDetectorConfig(window_size=window_size))
 
 
 class TestECVCDetectorRestoredState:
     """State that arrives after construction warns on a window-size mismatch
     and rebuilds the count vectors."""
 
-    def test_from_binary_warns_and_rebuilds_count_vectors(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.chdir(tmp_path)  # the slow store writes .temp/ CSVs here
+    def test_load_binary_warns_and_rebuilds_count_vectors(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
+        restored = _fed_detector(4)
 
         with caplog.at_level(logging.WARNING):
-            restored = _fed_detector(4).from_binary(trained.to_binary())
+            restored.load_binary(trained.to_binary())
 
         assert any("window_size 3" in r.message for r in caplog.records)
         assert restored.count_vecs is not None
 
-    def test_aggregate_warns_and_rebuilds_count_vectors(self, tmp_path, monkeypatch, caplog):
-        monkeypatch.chdir(tmp_path)
+    @pytest.mark.parametrize("incoming_windows", [[], [[0, 1, 2]]], ids=["empty", "single-window"])
+    def test_load_binary_replaces_cached_model(self, incoming_windows):
+        receiver = _fed_detector(3)
+        for event_id in range(5):
+            receiver.train(_window([event_id] * 3))
+        receiver.post_train()
+        assert receiver.threshold > 0
+
+        trained = _fed_detector(3)
+        for window in incoming_windows:
+            trained.train(_window(window))
+        trained.post_train()
+
+        receiver.load_binary(trained.to_binary())
+
+        np.testing.assert_equal(receiver.count_vecs, trained.count_vecs)
+        assert receiver.known_vecs == trained.known_vecs
+        assert receiver.threshold == trained.threshold
+
+    def test_aggregate_warns_and_rebuilds_count_vectors(self, caplog):
         trained = _fed_detector(3)
         trained.train(_window([0, 1, 4]))
         receiver = _fed_detector(4)
@@ -311,16 +387,6 @@ class TestECVCDetectorRestoredState:
 
         assert any("window_size 3" in r.message for r in caplog.records)
         assert receiver.count_vecs is not None
-
-    def test_finalize_federation_removes_the_slow_table(self, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        detector = _fed_detector(3)
-        detector.train(_window([0, 1, 4]))
-        assert (tmp_path / ".temp").exists()
-
-        detector.finalize_federation()
-
-        assert not (tmp_path / ".temp").exists()
 
 
 def _record(event, session):

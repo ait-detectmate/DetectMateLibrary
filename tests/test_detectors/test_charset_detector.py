@@ -8,7 +8,7 @@ This module tests the CharsetDetector implementation including:
 - Input/output schema validation
 """
 
-from detectmatelibrary.base_detectors import PersistConfig
+from detectmatelibrary.bases.base_detectors import PersistConfig
 from detectmatelibrary.detectors.charset_detector import CharsetDetector, CharsetDetectorConfig
 from detectmatelibrary.utils.data_buffer import BufferMode
 from detectmatelibrary.common._core_op._fit_logic import EnumState
@@ -316,8 +316,8 @@ class TestCharsetDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalies_to_binary(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector = CharsetDetector(config=CharsetDetectorConfig(allow_fed=True))
-        detector2 = CharsetDetector(config=CharsetDetectorConfig(allow_fed=True))
+        detector = CharsetDetector()
+        detector2 = CharsetDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
 
@@ -344,8 +344,8 @@ class TestCharsetDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector1 = CharsetDetector(config=CharsetDetectorConfig(allow_fed=True))
-        detector2 = CharsetDetector(config=CharsetDetectorConfig(allow_fed=True))
+        detector1 = CharsetDetector()
+        detector2 = CharsetDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
         for log in logs[:TRAIN_UNTIL]:

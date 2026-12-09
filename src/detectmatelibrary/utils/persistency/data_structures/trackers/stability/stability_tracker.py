@@ -1,8 +1,9 @@
 """Tracks whether a variable is converging to a constant value."""
 
 import importlib
+from copy import deepcopy
 from functools import partial
-from typing import Any, Callable, Dict, List, Literal, Set
+from typing import Any, Callable, Dict, List, Literal, Self, Set
 from detectmatelibrary.utils.preview_helpers import list_preview_str
 from detectmatelibrary.utils.persistency.data_structures.trackers.rle_list import RLEList
 from ..base import SingleTracker, MultiTracker, EventTracker, Classification
@@ -10,16 +11,39 @@ from .stability_classifier import StabilityClassifier
 from .classification_methods import ClassificationMethods
 
 
-def _strip_persist(detector_config: Any, method_id: str) -> Any:
-    """Return a copy of a serialized detector_config with its persist section
-    removed.
+def restore_tracker_options(options: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep archived detector parameters supported by the current config."""
+    method_id = options.get("add_value_fn", "default")
+    config = options.get("detector_config")
+    if method_id == "default" or not isinstance(config, dict):
+        return options
 
-    A tracker reconstructs a throwaway detector from this config solely
-    to recover its add_value_fn closure. If the config still carries
-    persist, that throwaway instance starts a PersistencySaver --
-    leaking a saver thread per variable and writing empty state over the
-    real detector's file. No add_value_fn closure reads persist, so
-    dropping it is behaviour-preserving.
+    detectors = importlib.import_module("detectmatelibrary.detectors")
+    config_type = getattr(detectors, f"{method_id}Config", None)
+    fields = getattr(config_type, "model_fields", None)
+    entries = config.get("detectors", {})
+    entry = entries.get(method_id, {})
+    params = entry.get("params", {})
+    if fields is None or not isinstance(params, dict):
+        return options
+    entry_fields = fields.keys() | {"params", "global"}
+    if entry.keys() <= entry_fields and params.keys() <= fields.keys():
+        return options
+
+    current = {name: value for name, value in entry.items() if name in entry_fields}
+    if "params" in current:
+        current["params"] = {name: value for name, value in params.items() if name in fields}
+    return {
+        **options,
+        "detector_config": {**config, "detectors": {**entries, method_id: current}},
+    }
+
+
+def _strip_persist(detector_config: Any, method_id: str) -> Any:
+    """Remove persistence from configs used to create tracker handlers.
+
+    The fallback handler can be a temporary detector. Drop its persist
+    block to avoid starting a second saver for the same state file.
     """
     if not isinstance(detector_config, dict):
         return detector_config
@@ -124,13 +148,24 @@ class SingleStabilityTracker(SingleTracker):
         # persisted -- it is derived from change_series on every classify().
         self._stability_note: str = ""
         self._value_fn: Callable[[Any], None] = self._default_add_value
+        self._merge_tracker_state: Callable[
+            [SingleStabilityTracker, SingleStabilityTracker], None
+        ] | None = None
+        self._tracker_state_changes: Callable[
+            [SingleStabilityTracker, SingleStabilityTracker], Dict[str, Any]
+        ] | None = None
+        self._restore_tracker_state: Callable[[SingleStabilityTracker], None] | None = None
         if add_value_fn != "default":
             detector_cls = getattr(importlib.import_module("detectmatelibrary.detectors"), add_value_fn)
+            make_handler = getattr(detector_cls, "_new_tracker_manager", detector_cls)
             if detector_config is not None:
-                detector = detector_cls(config=_strip_persist(detector_config, add_value_fn))
+                handler = make_handler(config=_strip_persist(detector_config, add_value_fn))
             else:
-                detector = detector_cls()
-            self._value_fn = partial(detector.add_value, self)
+                handler = make_handler()
+            self._value_fn = partial(handler.add_value, self)
+            self._merge_tracker_state = getattr(handler, "merge_tracker_state", None)
+            self._tracker_state_changes = getattr(handler, "tracker_state_changes", None)
+            self._restore_tracker_state = getattr(handler, "restore_tracker_state", None)
 
     @property
     def classification(self) -> ClassificationMethods:
@@ -160,12 +195,8 @@ class SingleStabilityTracker(SingleTracker):
     def add_value(self, value: Any, timestamp: float | None = None) -> None:
         """Add a new value to the tracker.
 
-        Value semantics belong to ``_value_fn`` -- either the default above or a
-        detector's ``add_value``. Timestamp bookkeeping stays here so
-        ``timestamps`` cannot drift from ``change_series``: a detector may record
-        nothing for a value (ValueRangeDetector on non-numeric input), and a
-        length mismatch silently leaves that value off the time axis, demoting
-        the variable to index-based classification.
+        Record timestamps when the value handler appends to ``change_series``.
+        This keeps the two sequences aligned when a handler skips an input.
         """
         before = len(self.change_series)
         self._value_fn(value)
@@ -250,6 +281,49 @@ class SingleStabilityTracker(SingleTracker):
             return self.timestamps
         return None
 
+    def merged(self, other: SingleTracker) -> Self:
+        """Merge model state and append the source's recorded observations."""
+        if not isinstance(other, SingleStabilityTracker):
+            return super().merged(other)
+        if self.add_value_fn != other.add_value_fn:
+            raise ValueError(
+                f"Cannot merge incompatible value handlers {self.add_value_fn!r} and {other.add_value_fn!r}"
+            )
+
+        result = self.copy()
+        if result._merge_tracker_state is None:
+            result.unique_set.update(other.unique_set)
+        else:
+            result._merge_tracker_state(result, other)
+        result.change_series.extend(other.change_series)
+        result.timestamps.extend(other.timestamps)
+        result.extra_state.update({
+            key: deepcopy(value) for key, value in other.extra_state.items()
+            if key not in result.extra_state
+        })
+        return result
+
+    def changes_since(self, previous: SingleTracker) -> Self | None:
+        """Extract new observations and model state from this tracker."""
+        if not isinstance(previous, SingleStabilityTracker):
+            return super().changes_since(previous)
+
+        runs = self.change_series.runs_after(len(previous.change_series))
+        values = self.unique_set - previous.unique_set
+        timestamps = self.timestamps[len(previous.timestamps):]
+        extra_state = {
+            key: value for key, value in self.extra_state.items()
+            if key not in previous.extra_state
+        }
+        if self._tracker_state_changes is not None:
+            extra_state.update(self._tracker_state_changes(self, previous))
+        if not (runs or values or timestamps or extra_state):
+            return None
+
+        state = self.to_state()
+        state.update(runs=runs, unique_set=list(values), timestamps=timestamps, extra_state=extra_state)
+        return self.from_state(deepcopy(state))
+
     def to_state(self) -> Dict[str, Any]:
         """Serialize tracker state to a plain dict (must be msgpack-
         compatible)."""
@@ -267,7 +341,7 @@ class SingleStabilityTracker(SingleTracker):
         }
 
     @classmethod
-    def from_state(cls, state: Dict[str, Any]) -> "SingleStabilityTracker":
+    def from_state(cls, state: Dict[str, Any]) -> Self:
         """Restore tracker from a state dict produced by to_state().
 
         Every optional key is read with .get(): a snapshot old enough to still
@@ -279,6 +353,7 @@ class SingleStabilityTracker(SingleTracker):
         `segment_thresholds` at top level; _classification_from_state
         translates both.
         """
+        state = restore_tracker_options(state)
         classification = _classification_from_state(state)
         tracker = cls(
             min_samples=state["min_samples"],
@@ -294,6 +369,8 @@ class SingleStabilityTracker(SingleTracker):
         }
         tracker.timestamps = [float(t) for t in state.get("timestamps", [])]
         tracker.extra_state = state.get("extra_state", {})
+        if tracker._restore_tracker_state is not None:
+            tracker._restore_tracker_state(tracker)
         return tracker
 
     def __repr__(self) -> str:

@@ -10,7 +10,7 @@ This module tests the ValueRangeDetector implementation including:
 import logging
 import random
 import pytest
-from detectmatelibrary.base_detectors import PersistConfig
+from detectmatelibrary.bases.base_detectors import PersistConfig
 from detectmatelibrary.detectors.value_range_detector import ValueRangeDetector, ValueRangeDetectorConfig
 from detectmatelibrary.utils.persistency import PersistencySaver
 from detectmatelibrary.utils.persistency.data_structures.trackers.stability.stability_tracker import (
@@ -383,8 +383,8 @@ class TestValueRangeDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalies_to_binary(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector = ValueRangeDetector(config=ValueRangeDetectorConfig(allow_fed=True))
-        detector2 = ValueRangeDetector(config=ValueRangeDetectorConfig(allow_fed=True))
+        detector = ValueRangeDetector()
+        detector2 = ValueRangeDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
 
@@ -412,8 +412,8 @@ class TestValueRangeDetectorEndToEnd:
     @pytest.mark.ignored
     def test_audit_log_anomalie_fed(self):
         parser = MatcherParser(config=_PARSER_CONFIG)
-        detector1 = ValueRangeDetector(config=ValueRangeDetectorConfig(allow_fed=True))
-        detector2 = ValueRangeDetector(config=ValueRangeDetectorConfig(allow_fed=True))
+        detector1 = ValueRangeDetector()
+        detector2 = ValueRangeDetector()
 
         logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
         for log in logs[:TRAIN_UNTIL]:

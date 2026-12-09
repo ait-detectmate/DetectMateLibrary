@@ -58,17 +58,7 @@ block in its config and `TrackerDetector` starts the saver.
 ## Quick start
 
 ```python title="Quick start"
-from detectmatelibrary.utils import persistency
-
-ep = persistency.EventPersistency()
-
-ep.ingest_event(
-    event_id="4624",
-    event_template="An account was successfully logged on.",
-    named_variables={"AccountName": "alice", "LogonType": "3"},
-)
-
-tracker = ep.get_event_data("4624")  # or ep["4624"]
+--8<-- "docs/examples/others/persistency.py:example_1"
 ```
 
 That snippet covers the whole in-memory API: pick a backend class, ingest
@@ -88,15 +78,43 @@ events, query state.
 Common methods:
 
 ```python title="Quick start"
-ep.ingest_event(event_id, event_template, variables=..., named_variables=...)
-
-ep.get_event_data(event_id)        # backend for a single event
-ep.get_events_data()               # dict[event_id -> backend]
-ep.get_event_template(event_id)
-ep.get_event_templates()
-ep.get_events_seen()               # all event IDs ever ingested
-ep[event_id]                       # alias for get_event_data
+--8<-- "docs/examples/others/persistency.py:example_2"
 ```
+
+### Merging tracker state
+
+`target.combine(source)` updates and returns `target`. It copies branches found
+only in `source` and merges matching trackers by event ID and variable name.
+It also combines the observed event IDs, including events with no variables.
+When both stores have a template for an event, the source template wins.
+
+Matching trackers combine their known values. Value ranges keep the outer
+extrema. Bigram frequency trackers merge according to their `skip_repetitions`
+setting. [Bigram Frequency Detector](../detectors/bigram_frequency.md)
+
+Change histories and timestamps are appended in merge order. Each history keeps
+the changes recorded within its original stream. Merging state leaves the
+ingest counter at its current value.
+
+### Tracker federation
+
+Tracker detectors inherit their federation hooks from
+`base_detectors.TrackerDetector`. It merges their event and variable trackers in
+memory and publishes an independent copy to each participant's existing store.
+Training after a merge stays local until the next round.
+
+Binary transfers use the same ZIP format as `export_state()` with no path.
+Snapshots of a federated store include the last published model and its
+contributions with their IDs. `load_binary()`, `import_state()`, and
+`persist.auto_load` restore this history. When a detector rejoins, aggregation
+adds missing prior contributions and local updates since that detector's last
+published model.
+
+In stack-later rounds, remote detectors apply the result of
+`aggregate(unstack=True)` with `load_binary()`. Repeating rounds from the
+published model with no further training preserves the merged change histories
+and counts. Snapshots without federation history still load and join as
+independent models. [Federation workflows](../federation.md)
 
 ### Available backends
 
@@ -104,25 +122,12 @@ ep[event_id]                       # alias for get_event_data
 |---|---|
 | `persistency.EventStabilityTracker` | You only care about how variables behave over time (`STATIC` / `STABLE` / `UNSTABLE` / `RANDOM`). Cheapest memory footprint. |
 
-All three are re-exported from the top of the package: `persistency.X` is the
-canonical import; the deeply nested submodules are an implementation detail.
+The persistency package exports `EventStabilityTracker` directly.
 
 ### Persisting to disk
 
 ```python title="Persistency to disk"
-saver = persistency.PersistencySaver(
-    ep,
-    persistency.PersistencySaverConfig(
-        path="./state/my-detector",
-        save_interval_seconds=300,
-        events_until_save=10_000,     # save after this many ingests, too
-        auto_load=False,
-        storage_options={},           # forwarded to fsspec
-    ),
-)
-saver.start()
-# ... detector runs ...
-saver.stop()    # final flush, stops the background timer
+--8<-- "docs/examples/others/persistency.py:example_3"
 ```
 
 `PersistencySaver.save()` is thread-safe, and `stop()` is idempotent. The two
@@ -139,11 +144,7 @@ another `events_until_save` events before retrying.
 #### Restoring state
 
 ```python title="Restoring state"
-saver = persistency.PersistencySaver(
-    ep,
-    persistency.PersistencySaverConfig(path="./state/my-detector", auto_load=True),
-)
-# ep is now pre-populated from disk
+--8<-- "docs/examples/others/persistency.py:example_4"
 ```
 
 If `auto_load=True` and no saved state exists, the constructor raises
@@ -156,27 +157,15 @@ For one-shot transfers (e.g. moving trained state to a new environment, or
 taking a manual snapshot), use the standalone functions directly:
 
 ```python title="Export and importint states"
-from detectmatelibrary.utils import persistency
-
-# Export to a file URI
-persistency.save(ep, "./snapshots/trained-state")
-
-# Export to bytes (no disk I/O; useful when sending state over a network API)
-data: bytes = persistency.save(ep)
-
-# Import from a file URI
-persistency.load(ep, "./snapshots/trained-state")
-
-# Import from bytes
-persistency.load(ep, data)
+--8<-- "docs/examples/others/persistency.py:example_5"
 ```
 
-`save` writes the same format as `PersistencySaver` and resets
-`ep._events_since_save`. When called without a path it returns the state as a
-zip archive in memory. `load` accepts either a path string or the bytes
-returned by `save`; it raises `PersistencyLoadError` if no state exists at the
-path, restores `event_data_class` and `event_data_kwargs` from metadata, and
-clears any existing state in `ep` before loading.
+`save` writes the same format as `PersistencySaver`. A call without a path
+returns the state as a ZIP archive in memory. `load` accepts either a path
+string or the bytes returned by `save`. It restores the event trackers and
+their saved settings, keeps runtime options such as the variable converter,
+and replaces the existing state in `ep` after the snapshot loads. A missing
+snapshot or invalid ZIP archive raises `PersistencyLoadError`.
 
 Both functions are **not thread-safe** when called concurrently with a running
 `PersistencySaver` on the same `ep`. Use the detector-level wrappers below
@@ -189,22 +178,11 @@ the methods on the detector object directly, with no need to access
 `EventPersistency` internals:
 
 ```python title="Detector export-import"
-# Export to a file URI
-detector.export_state("./snapshots/my-detector")
-
-# Export to bytes (e.g. for an API response)
-data: bytes = detector.export_state()
-
-# Import from a file URI
-detector.import_state("./snapshots/my-detector")
-
-# Import from bytes (e.g. from an API request body)
-detector.import_state(data)
+--8<-- "docs/examples/others/persistency.py:example_6"
 ```
 
-Both methods are thread-safe: they hold the saver lock while a
-`PersistencySaver` is running. Only tracker detectors have state; on any other
-component `export_state()` returns `None` and `import_state()` does nothing.
+Both methods hold the event store's lock while accessing state. Tracker
+detectors provide these state operations through `TrackerDetector`.
 
 ### Storage backends (fsspec)
 
@@ -217,7 +195,7 @@ credentials and tuning knobs go in `storage_options`.
 ## Using persistency inside a detector
 
 Detectors do not import `utils.persistency`. A detector that keeps state
-subclasses `base_detectors.TrackerDetector`, which owns the stores, the
+subclasses `bases.base_detectors.TrackerDetector`, which owns the stores, the
 `persist:` saver, `export_state()` / `import_state()` and federation. The
 tracker detectors are New Event, New Value, New Value Combo, Value Range,
 Charset, Event Sequence, Bigram Frequency, SCVS and ECVC; only they accept a
@@ -227,21 +205,7 @@ for the config schema.
 In detector code, the pattern is:
 
 ```python title="Detector with persistency"
-from detectmatelibrary.base_detectors import TrackerDetector, TrackerDetectorConfig
-
-class MyDetectorConfig(TrackerDetectorConfig):
-    method_type: str = "my_detector"
-
-class MyDetector(TrackerDetector):
-    def __init__(self, name="MyDetector", config=MyDetectorConfig()):
-        super().__init__(name=name, config=config)
-
-    def train(self, input_):
-        self._ingest(input_, variables={...}, event_id=input_["eventID"])
-
-    def detect(self, input_, output_):
-        tracker = self.persistency.get_events_data().get(input_["eventID"])
-        # compare against tracker to produce alerts
+--8<-- "docs/examples/others/persistency.py:example_7"
 ```
 
 `TrackerDetector` builds `self.persistency`, the store training and detection
@@ -250,10 +214,16 @@ use, and `self.auto_conf_persistency`, the configure-phase store. Override
 `self._new_store()` for any extra store. Without a `persist:` block,
 `self.saver` stays `None`.
 
+A detector can provide per-variable tracker hooks through a
+`_new_tracker_manager()` class method. The method accepts the saved detector
+configuration and can use defaults for standalone trackers. The Bigram
+Frequency Detector uses this factory to create `BigramTrackerManager`, which
+records observations, merges frequency tables, and restores saved tracker state.
+
 Rebuild fields derived from the stores (a count vector, a window length) in
 `_sync_from_state()`. `TrackerDetector` calls it at the end of `__init__`
-(after a possible `auto_load`), after `import_state()`, on the detector
-`from_binary()` returns, and on every component after `aggregate_strategy()`.
+(after a possible `auto_load`), after `import_state()` or `load_binary()`, and
+on every component after `aggregate_strategy()`.
 The first call runs inside `TrackerDetector.__init__`, so anything it reads or
 writes must exist before `super().__init__()` returns: declare it as a class
 attribute or assign it before the call.

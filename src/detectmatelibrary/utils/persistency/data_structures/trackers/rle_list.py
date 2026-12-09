@@ -27,6 +27,15 @@ class RLEList(Generic[T]):
         self._len += 1
 
     def extend(self, xs: Iterable[T]) -> None:
+        if isinstance(xs, RLEList):
+            runs = xs.runs()
+            if self._runs and runs and self._runs[-1][0] == runs[0][0]:
+                value, count = runs[0]
+                runs[0] = (value, self._runs.pop()[1] + count)
+            self._runs.extend(runs)
+            self._len += len(xs)
+            return
+
         for x in xs:
             self.append(x)
 
@@ -41,6 +50,19 @@ class RLEList(Generic[T]):
     def runs(self) -> List[Tuple[T, int]]:
         """Return the internal RLE representation."""
         return list(self._runs)
+
+    def runs_after(self, length: int) -> list[tuple[T, int]]:
+        """Return the runs after a prefix of the given length."""
+        remaining = self._len - length
+        runs = []
+        for value, count in reversed(self._runs):
+            if remaining <= 0:
+                break
+            take = min(remaining, count)
+            runs.append((value, take))
+            remaining -= take
+        runs.reverse()
+        return runs
 
     def __repr__(self) -> str:
         # convert bool to int
