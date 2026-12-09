@@ -6,16 +6,15 @@ from detectmatelibrary.bases.base_detectors._stability import StabilityAutoConfi
 from detectmatelibrary.utils.data_buffer import BufferMode
 from detectmatelibrary.utils.persistency.data_structures.trackers.stability import ClassificationMethods
 from detectmatelibrary.utils.persistency.event_persistency import EventPersistency
+from detectmatelibrary.utils.persistency.federation import aggregate_stores
 from detectmatelibrary.utils.persistency.persistency_saver import PersistencySaver
 from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
 from detectmatelibrary.schemas import ParserSchema
 
-from typing_extensions import Self, override
+from typing_extensions import override
 from typing import Any, Dict, Optional, cast
 from pydantic import Field
-import polars as pl
-import io
 
 
 class TrackerDetectorConfig(CoreDetectorConfig):
@@ -25,12 +24,6 @@ class TrackerDetectorConfig(CoreDetectorConfig):
         description=(
             "Periodic state saving (path, interval_seconds, events_until_save, auto_load, "
             "storage_options). None disables it. See Saving state (persist) on the Detectors page."
-        ),
-    )
-    allow_fed: bool = Field(
-        default=False,
-        description=(
-            "Builds the stores needed to take part in federation."
         ),
     )
 
@@ -62,9 +55,7 @@ class TrackerDetector(CoreDetector):
         self.config: TrackerDetectorConfig
         self.config_vars = stability_params
         self._timestamps = TimestampReader(self.name, stability_params, self._time_handler)
-        self.persistency = EventPersistency(
-            event_data_kwargs=self._event_data_kwargs(), do_slow_per=config.allow_fed
-        )
+        self.persistency = EventPersistency(event_data_kwargs=self._event_data_kwargs())
         self.auto_conf_persistency = self._new_store(self._auto_conf_kwargs(), classified=True)
         # may restore saved state (auto_load), so the sync comes after it
         self.saver: PersistencySaver | None = start_saver(self.name, config.persist, self.persistency)
@@ -100,7 +91,7 @@ class TrackerDetector(CoreDetector):
         """
         if classified:
             event_data_kwargs = self._with_classification_kwargs(event_data_kwargs)
-        return EventPersistency(event_data_kwargs=event_data_kwargs, do_slow_per=False)
+        return EventPersistency(event_data_kwargs=event_data_kwargs)
 
     def _ingest(
         self, input_: ParserSchema, variables: Dict[str, Any], event_id: Any
@@ -116,8 +107,8 @@ class TrackerDetector(CoreDetector):
         """Bring fields derived from the stores back in line with them.
 
         Called whenever the stores change without training: at the end of
-        `__init__` (after a possible `auto_load`), after `import_state`, on
-        the detector `from_binary` returns, and on every component after
+        `__init__` (after a possible `auto_load`), after `import_state` or
+        `load_binary`, and on every component after
         `aggregate_strategy`. The default does nothing.
 
         Ordering rule: the first call runs inside `TrackerDetector.__init__`,
@@ -138,10 +129,9 @@ class TrackerDetector(CoreDetector):
 
         When path is None, returns the state as bytes (zip archive).
         When path is given, writes to that fsspec URI and returns None.
-        Holds the saver lock while saving, so a running PersistencySaver
-        cannot save at the same time.
+        The store lock protects state while taking the snapshot.
         """
-        return save_state(self.persistency, self.saver, path, storage_options)
+        return save_state(self.persistency, path, storage_options)
 
     @override
     def import_state(
@@ -150,9 +140,9 @@ class TrackerDetector(CoreDetector):
         """Restore the state of `persistency`, then `_sync_from_state`.
 
         path may be an fsspec URI string or bytes returned by
-        export_state(). Holds the saver lock while loading.
+        export_state(). Holds the store lock while loading.
         """
-        load_state(self.persistency, self.saver, path, storage_options)
+        load_state(self.persistency, path, storage_options)
         self._sync_from_state()
 
     @override
@@ -165,39 +155,17 @@ class TrackerDetector(CoreDetector):
 
     @override
     def to_binary(self) -> bytes:
-        return self.persistency.event_struct.get_data().serialize()  # type: ignore
+        return cast(bytes, save_state(self.persistency))
 
     @override
-    def from_binary(self, binary: bytes) -> Self:
-        """A new detector with this name and config, holding the state in
-        `binary`."""
-        other = type(self)(name=self.name, config=self.config)
-        other.persistency.event_struct.overwrite_slow(
-            pl.DataFrame.deserialize(io.BytesIO(binary))
-        )
-        other.persistency.combine(other.persistency)  # Fill fast persistency with slow
-        other._sync_from_state()
-        return other
+    def load_binary(self, binary: bytes) -> None:
+        """Update this detector with a binary tracker snapshot."""
+        self.import_state(binary)
 
     @override
     def aggregate_strategy(self, components: set[FedOperations]) -> None:
-        """Merge every component's store into this one, share the result, then
-        `_sync_from_state` each component."""
-        trackers = cast(set["TrackerDetector"], components)
+        """Merge models, update each store, and refresh derived state."""
+        trackers = cast(set["TrackerDetector"], components) | {self}
+        aggregate_stores(self.persistency, (component.persistency for component in trackers))
         for component in trackers:
-            if component is not self:
-                self.persistency.combine(component.persistency)
-
-        for component in trackers | {self}:
-            component.persistency = self.persistency
             component._sync_from_state()
-
-    @override
-    def finalize_federation(self) -> None:
-        """Delete the slow-persistency table when the store has one.
-
-        Stores are built with a slow table only when `allow_fed` was set at
-        construction.
-        """
-        if self.persistency.event_struct.do_slow:
-            self.persistency.event_struct.slow_persistency.clean()

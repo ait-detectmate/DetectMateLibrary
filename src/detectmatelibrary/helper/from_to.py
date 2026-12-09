@@ -13,6 +13,9 @@ import yaml
 import json
 
 
+_LAZYFRAME_BATCH_SIZE = int(2e6)
+
+
 def normalize_output(func):  # type: ignore
     def norm(*args, **kwargs):  # type: ignore
         if isinstance(args[0], list):
@@ -166,7 +169,7 @@ class _Polars:
     ) -> Iterator[BaseSchema]:
 
         def __generator():  # type: ignore
-            batch_size, offset = int(2e6), 0
+            batch_size, offset = _LAZYFRAME_BATCH_SIZE, 0
 
             while True:
                 df_batch = df.slice(offset, batch_size).collect()
@@ -180,9 +183,11 @@ class _Polars:
                     data_var = batch_vars.row(i, named=True)
                     if len(data_var) > 0:
                         data["headerVariables"] = data_var
-                    data["logID"] = str(i)
+                    data["logID"] = str(offset + i)
                     schema = component.input_schema(data)
                     yield schema
+
+                offset += batch_size
 
         columns = df.collect_schema().names()
         format_vars = [colum for colum in columns if colum not in list(renames.values())]
