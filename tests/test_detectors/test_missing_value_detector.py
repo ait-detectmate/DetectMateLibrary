@@ -11,7 +11,7 @@ This module tests the MissingValueDetector implementation including:
 - Parity with the AMiner MissingMatchPathValueDetector on its own examples
 - Where it deliberately differs from AMiner
 """
-from detectmatelibrary.bases.base_detectors import PersistConfig, SingleStabilityTracker
+from detectmatelibrary.bases.base_detectors import PersistConfig, SingleStabilityTracker, TrackerDetector
 from detectmatelibrary.detectors.missing_value_detector import (
     MissingValueDetector,
     MissingValueDetectorConfig,
@@ -553,11 +553,11 @@ class TestMissingValueDetectorPersistence:
 
 
 class TestMissingValueDetectorFederation:
-    """Federation exchanges the learned values, not the last-seen times."""
+    """Federation exchanges the learned values; each detector keeps its own
+    last-seen times."""
 
     def test_from_binary_keeps_learned_values(self):
         config = MissingValueDetectorConfig.from_dict(_config(), "MissingValueDetector")
-        config.allow_fed = True
         detector = MissingValueDetector(config=config)
         _train(detector, _ALTERNATING)
 
@@ -570,6 +570,103 @@ class TestMissingValueDetectorFederation:
         assert _alerts(copy, [(2000 + i, "bob") for i in range(30)]) == []
         detection = [(2030, "alice")] + [(2031 + i, "bob") for i in range(11)]
         assert _alerts(copy, detection) == [(2041, _missing(("alice", 1)))]
+
+    @staticmethod
+    def _user_tracker(detector):
+        return detector.persistency.get_events_data()[1].get_data()[("User",)]
+
+    def test_aggregation_keeps_each_detectors_own_times(self):
+        left = MissingValueDetector(config=_config())
+        right = MissingValueDetector(config=_config())
+        _train(left, _ALTERNATING)  # alice and bob up to 1009
+        _train(right, [(1500 + i, "carol" if i % 2 == 0 else "bob") for i in range(10)])
+
+        left + right
+        left.aggregate()
+
+        for detector in (left, right):
+            assert self._user_tracker(detector).unique_set == {("alice",), ("bob",), ("carol",)}
+        assert self._user_tracker(left).extra_state["last_seen"] == {("alice",): 1008, ("bob",): 1009}
+        assert self._user_tracker(right).extra_state["last_seen"] == {("carol",): 1508, ("bob",): 1509}
+        # right has never seen alice, so it does not report her
+        assert _alerts(right, [(1515, "bob"), (1525, "bob")]) == [(1525, _missing(("carol", 7)))]
+
+    def test_aggregation_keeps_each_detectors_own_realert_times(self):
+        left = MissingValueDetector(config=_config())
+        right = MissingValueDetector(config=_config())
+        _train(left, _ALTERNATING)  # alice and bob up to 1009
+        _train(right, [(1500 + i, "bob") for i in range(10)])
+        _alerts(left, [(1020, None)])  # reports alice and bob, quiet until 1080
+
+        left + right
+        left.aggregate()
+
+        assert self._user_tracker(left).extra_state["realert_at"] == {("alice",): 1080, ("bob",): 1080}
+        assert "realert_at" not in self._user_tracker(right).extra_state
+
+    def test_stack_later_keeps_the_remote_times(self):
+        central = MissingValueDetector(config=_config())
+        remote = MissingValueDetector(config=_config())
+        _train(central, _ALTERNATING)
+        _train(remote, [(1500 + i, "bob") for i in range(10)])
+
+        central.stack(remote.to_binary())
+        remote.load_binary(central.aggregate(unstack=True))
+
+        assert self._user_tracker(remote).unique_set == {("alice",), ("bob",)}
+        assert self._user_tracker(remote).extra_state["last_seen"] == {("bob",): 1509}
+        assert _alerts(remote, [(1515, "bob")]) == []
+
+    def test_load_binary_forgets_the_times_of_values_it_no_longer_knows(self):
+        detector = MissingValueDetector(config=_config())
+        other = MissingValueDetector(config=_config())
+        _train(detector, _ALTERNATING)  # alice and bob up to 1009
+        _alerts(detector, [(1020, None)])  # reports alice and bob, quiet until 1080
+        _train(other, [(1500 + i, "carol") for i in range(10)])
+
+        detector.load_binary(other.to_binary())
+
+        tracker = self._user_tracker(detector)
+        assert tracker.unique_set == {("carol",)}
+        assert "last_seen" not in tracker.extra_state
+        assert "realert_at" not in tracker.extra_state
+        # alice and bob are no longer known, so they are not reported
+        assert _alerts(detector, [(1090 + i, "alice") for i in range(30)]) == []
+
+    def test_save_during_aggregation_waits_for_the_own_times(self, monkeypatch):
+        """The merge gives every detector the times of the one that aggregates;
+        a save from another thread waits until each detector has its own times
+        back."""
+        detectors = []
+        for name in ("left", "right"):
+            config = MissingValueDetectorConfig.from_dict(_config(), "MissingValueDetector")
+            config.persist = PersistConfig(path=f"memory://missing_value_fed_{name}/state")
+            detectors.append(MissingValueDetector(config=config))
+        left, right = detectors
+        _train(left, _ALTERNATING)
+        _train(right, [(1500 + i, "carol" if i % 2 == 0 else "bob") for i in range(10)])
+
+        merge = TrackerDetector.aggregate_strategy
+        saved, workers = [], []
+
+        def merge_then_save(detector, components):
+            merge(detector, components)
+            worker = threading.Thread(target=lambda: saved.append(right.export_state()))
+            worker.start()
+            worker.join(timeout=0.5)
+            assert worker.is_alive()
+            workers.append(worker)
+
+        monkeypatch.setattr(TrackerDetector, "aggregate_strategy", merge_then_save)
+        left + right
+        left.aggregate()
+        workers[0].join(timeout=30)
+
+        restored = MissingValueDetector(config=_config())
+        restored.import_state(saved[0])
+        assert self._user_tracker(restored).extra_state["last_seen"] == {("carol",): 1508, ("bob",): 1509}
+        for detector in detectors:
+            detector.saver.stop()
 
 
 class TestMissingValueDetectorAutoConfig:

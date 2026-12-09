@@ -1,5 +1,6 @@
 from detectmatelibrary.common._config import generate_events_config
 from detectmatelibrary.common._config._compile import get_global_variables, get_instance_variables
+from detectmatelibrary.common._core_op._fed_component import FedOperations
 from detectmatelibrary.bases.base_detectors import (
     SingleStabilityTracker, VariableDetector, VariableDetectorConfig
 )
@@ -9,8 +10,10 @@ from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 from detectmatelibrary.tools.logging import logger
 
 from collections import OrderedDict
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
+from copy import deepcopy
 from typing import Any, ContextManager, Dict, List, Optional, Tuple, cast
+from typing_extensions import override
 
 from pydantic import Field, model_validator
 
@@ -153,6 +156,61 @@ class MissingValueDetector(VariableDetector):
         """The lock ``export_state`` and a running saver hold while they read
         the stores."""
         return self.saver.locked() if self.saver is not None else nullcontext()
+
+    # ---- federation ---------------------------------------------------------
+
+    def _own_times(self) -> Dict[Tuple[Any, Any], Dict[str, Any]]:
+        """This detector's last-seen and realert times, by event and key."""
+        return {
+            (event_id, key): {
+                name: deepcopy(tracker.extra_state[name])
+                for name in ("last_seen", "realert_at") if name in tracker.extra_state
+            }
+            for event_id, event_tracker in self.persistency.get_events_data().items()
+            for key, tracker in cast(Dict[Any, SingleStabilityTracker], event_tracker.get_data()).items()
+        }
+
+    def _keep_own_times(self, times: Dict[Tuple[Any, Any], Dict[str, Any]]) -> None:
+        """Give every tracker this detector's own times back for the values it
+        still knows; a value learned from another detector is checked once this
+        detector has seen it."""
+        for event_id, event_tracker in self.persistency.get_events_data().items():
+            trackers = cast(Dict[Any, SingleStabilityTracker], event_tracker.get_data())
+            for key, tracker in trackers.items():
+                own = times.get((event_id, key), {})
+                known = tracker.unique_set
+                for name in ("last_seen", "realert_at"):
+                    kept = {value: time for value, time in own.get(name, {}).items() if value in known}
+                    if kept:
+                        tracker.extra_state[name] = kept
+                    else:
+                        tracker.extra_state.pop(name, None)
+
+    @override
+    def load_binary(self, binary: bytes) -> None:
+        """Take the learned values of a federated state; the last-seen and
+        realert times stay this detector's own."""
+        with self._state_lock():
+            own = self._own_times()
+            super().load_binary(binary)
+            self._keep_own_times(own)
+
+    @override
+    def aggregate_strategy(self, components: set[FedOperations]) -> None:
+        """Merge the learned values; each detector keeps its own times.
+
+        The locks stay held, in the order the merge takes them, until
+        every detector has its own times back, so no save or detection
+        step sees another detector's times in place of its own.
+        """
+        detectors = cast(set["MissingValueDetector"], components) | {self}
+        with ExitStack() as locks:
+            for detector in sorted(detectors, key=lambda each: id(each.persistency._lock)):
+                locks.enter_context(detector._state_lock())
+            own = {detector: detector._own_times() for detector in detectors}
+            super().aggregate_strategy(components)
+            for detector, times in own.items():
+                detector._keep_own_times(times)
 
     def _mark_seen(self, monitored: List[Tuple[Any, Any, Any]], log_time: int) -> None:
         """Record ``log_time`` as last seen for each learned value of a log.

@@ -23,7 +23,7 @@ For each monitored field, this detector keeps the values observed during trainin
 
 With `combine_values: true` (the default), the variables of an instance are tracked together, as one tuple of values, as in the [New Value Combo Detector](combo.md), and each `global` instance is a tuple of its own: the tuple counts as seen only on a log that has all of them. With `false`, each variable is tracked on its own, as in the [New Value Detector](new_value.md).
 
-Time is the log time from the parser's `Time` header variable, in whole seconds, not the clock, so nothing is reported while no log arrives. Logs without a readable `Time` are skipped. The last-seen and realert times are part of the saved state (`persist`, `export_state`), so after a restart the first log is checked against the times saved before. Federation shares the learned values, not these times: a detector rebuilt from a federated state checks a value only once it has seen it.
+Time is the log time from the parser's `Time` header variable, in whole seconds, not the clock, so nothing is reported while no log arrives. Logs without a readable `Time` are skipped. The last-seen and realert times are part of the saved state (`persist`, `export_state`), so after a restart the first log is checked against the times saved before. Federation shares the learned values, not these times: each detector keeps its own, and checks a value it learned from another detector only once it has seen it itself.
 
 ### Auto configuration
 
@@ -81,7 +81,6 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     | `connector_name` | string, null | None | shared | Add a connector to the output schema. |
     | `connector_url` | string, null | None | shared | Set up the URL of the connector for the output schema. |
     | `parser` | string, null | None | shared | Name of the parser used. |
-    | `allow_fed` | boolean | False | shared | Builds the stores needed to take part in federation. |
 
 ??? note "auto_config_params (read only while auto_config is true)"
 
