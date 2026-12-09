@@ -2247,12 +2247,14 @@
 <td>✅</td>
 <td>✅ picks the variables to monitor</td>
 <td>✅ unless <code>auto_config: true</code></td>
-<td>✅ (binary not available)</td>
+<td>✅ local and binary</td>
 </tr>
 </tbody>
 </table>
 <h2 id="description">Description</h2>
-<p>For each configured variable, the detector walks every observed value character-by-character (with virtual boundary characters before the first and after the last) and updates a per-(event, variable) bigram frequency table. At detect time, the average per-bigram conditional probability of a new value is computed against this table. Values scoring below <code>prob_thresh</code> are flagged. When <code>default_freqs</code> is enabled, a built-in English bigram table acts as a fallback for bigrams unseen during training.</p>
+<p>The detector builds a bigram frequency table for each tracked variable. It includes pairs at both boundaries of each value. With <code>skip_repetitions: true</code> (the default), each distinct value contributes once, including values learned at several sites. With <code>skip_repetitions: false</code>, every observation contributes, and federation adds the occurrence counts.</p>
+<p>At detect time, the detector computes the average per-bigram conditional probability of a value. Values scoring below <code>prob_thresh</code> are flagged. When <code>default_freqs</code> is enabled, a built-in English bigram table provides probabilities for bigrams unseen during training.</p>
+<p>Restoring an older snapshot with distinct-value counting rebuilds the tables from the saved values. Recovering exact historical counts for an older occurrence-count snapshot requires the original training data.</p>
 <h2 id="example">Example</h2>
 <div class="language-python highlight"><span class="filename">Example</span><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">yaml</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary</span><span class="w"> </span><span class="kn">import</span> <span class="n">schemas</span>
@@ -2449,13 +2451,6 @@
 <td>None</td>
 <td>shared</td>
 <td>Name of the parser used.</td>
-</tr>
-<tr>
-<td><code>allow_fed</code></td>
-<td>boolean</td>
-<td>False</td>
-<td>shared</td>
-<td>Builds the stores needed to take part in federation.</td>
 </tr>
 </tbody>
 </table>

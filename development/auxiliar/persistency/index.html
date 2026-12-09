@@ -1845,6 +1845,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#merging-tracker-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merging tracker state
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tracker-federation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tracker federation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#available-backends" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2315,6 +2337,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#merging-tracker-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merging tracker state
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tracker-federation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tracker federation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#available-backends" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2521,6 +2565,33 @@ events, query state.</p>
 <span class="n">ep</span><span class="o">.</span><span class="n">get_events_seen</span><span class="p">()</span>               <span class="c1"># all event IDs ever ingested</span>
 <span class="n">ep</span><span class="p">[</span><span class="n">event_id</span><span class="p">]</span>
 </code></pre></div>
+<h3 id="merging-tracker-state">Merging tracker state</h3>
+<p><code>target.combine(source)</code> updates and returns <code>target</code>. It copies branches found
+only in <code>source</code> and merges matching trackers by event ID and variable name.
+It also combines the observed event IDs, including events with no variables.
+When both stores have a template for an event, the source template wins.</p>
+<p>Matching trackers combine their known values. Value ranges keep the outer
+extrema. Bigram frequency trackers merge according to their <code>skip_repetitions</code>
+setting. <a href="../../detectors/bigram_frequency/">Bigram Frequency Detector</a></p>
+<p>Change histories and timestamps are appended in merge order. Each history keeps
+the changes recorded within its original stream. Merging state leaves the
+ingest counter at its current value.</p>
+<h3 id="tracker-federation">Tracker federation</h3>
+<p>Tracker detectors inherit their federation hooks from
+<code>base_detectors.TrackerDetector</code>. It merges their event and variable trackers in
+memory and publishes an independent copy to each participant's existing store.
+Training after a merge stays local until the next round.</p>
+<p>Binary transfers use the same ZIP format as <code>export_state()</code> with no path.
+Snapshots of a federated store include the last published model and its
+contributions with their IDs. <code>load_binary()</code>, <code>import_state()</code>, and
+<code>persist.auto_load</code> restore this history. When a detector rejoins, aggregation
+adds missing prior contributions and local updates since that detector's last
+published model.</p>
+<p>In stack-later rounds, remote detectors apply the result of
+<code>aggregate(unstack=True)</code> with <code>load_binary()</code>. Repeating rounds from the
+published model with no further training preserves the merged change histories
+and counts. Snapshots without federation history still load and join as
+independent models. <a href="../../federation/">Federation workflows</a></p>
 <h3 id="available-backends">Available backends</h3>
 <table>
 <thead>
@@ -2592,12 +2663,12 @@ taking a manual snapshot), use the standalone functions directly:</p>
 <span class="c1"># Import from bytes</span>
 <span class="n">persistency</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">ep</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
 </code></pre></div>
-<p><code>save</code> writes the same format as <code>PersistencySaver</code> and resets
-<code>ep._events_since_save</code>. When called without a path it returns the state as a
-zip archive in memory. <code>load</code> accepts either a path string or the bytes
-returned by <code>save</code>; it raises <code>PersistencyLoadError</code> if no state exists at the
-path, restores <code>event_data_class</code> and <code>event_data_kwargs</code> from metadata, and
-clears any existing state in <code>ep</code> before loading.</p>
+<p><code>save</code> writes the same format as <code>PersistencySaver</code>. A call without a path
+returns the state as a ZIP archive in memory. <code>load</code> accepts either a path
+string or the bytes returned by <code>save</code>. It restores the event trackers and
+their saved settings, keeps runtime options such as the variable converter,
+and replaces the existing state in <code>ep</code> after the snapshot loads. A missing
+snapshot or invalid ZIP archive raises <code>PersistencyLoadError</code>.</p>
 <p>Both functions are <strong>not thread-safe</strong> when called concurrently with a running
 <code>PersistencySaver</code> on the same <code>ep</code>. Use the detector-level wrappers below
 when a saver is active.</p>
@@ -2622,9 +2693,8 @@ the methods on the detector object directly, with no need to access
 <span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
 <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="s2">"./snapshots"</span><span class="p">)</span>
 </code></pre></div>
-<p>Both methods are thread-safe: they hold the saver lock while a
-<code>PersistencySaver</code> is running. Only tracker detectors have state; on any other
-component <code>export_state()</code> returns <code>None</code> and <code>import_state()</code> does nothing.</p>
+<p>Both methods hold the event store's lock while accessing state. Tracker
+detectors provide these state operations through <code>TrackerDetector</code>.</p>
 <h3 id="storage-backends-fsspec">Storage backends (fsspec)</h3>
 <p><code>PersistencySaverConfig.path</code> accepts any URI fsspec understands: a local path
 (<code>./state</code>), <code>s3://bucket/key</code>, <code>gs://...</code>, <code>az://...</code>, and so on. Provider
@@ -2660,10 +2730,15 @@ use, and <code>self.auto_conf_persistency</code>, the configure-phase store. Ove
 <code>_event_data_kwargs()</code> / <code>_auto_conf_kwargs()</code> to pass tracker kwargs, and call
 <code>self._new_store()</code> for any extra store. Without a <code>persist:</code> block,
 <code>self.saver</code> stays <code>None</code>.</p>
+<p>A detector can provide per-variable tracker hooks through a
+<code>_new_tracker_manager()</code> class method. The method accepts the saved detector
+configuration and can use defaults for standalone trackers. The Bigram
+Frequency Detector uses this factory to create <code>BigramTrackerManager</code>, which
+records observations, merges frequency tables, and restores saved tracker state.</p>
 <p>Rebuild fields derived from the stores (a count vector, a window length) in
 <code>_sync_from_state()</code>. <code>TrackerDetector</code> calls it at the end of <code>__init__</code>
-(after a possible <code>auto_load</code>), after <code>import_state()</code>, on the detector
-<code>from_binary()</code> returns, and on every component after <code>aggregate_strategy()</code>.
+(after a possible <code>auto_load</code>), after <code>import_state()</code> or <code>load_binary()</code>, and
+on every component after <code>aggregate_strategy()</code>.
 The first call runs inside <code>TrackerDetector.__init__</code>, so anything it reads or
 writes must exist before <code>super().__init__()</code> returns: declare it as a class
 attribute or assign it before the call.</p>

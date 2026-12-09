@@ -2142,27 +2142,28 @@
 
 
 <h1 id="federation-code">Federation [<a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/common/_core_op/_fed_component.py">Code</a>]</h1>
-<p>This section explains how to use the federation setup. For a component to support federation, it must implement the following methods:</p>
+<p>Components with federated state implement these hooks.</p>
 <div class="language-python highlight"><span class="filename">Federation methods</span><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">to_binary</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""(Federation only) Serialize to bytes for federation operations."""</span>
+<span class="w">    </span><span class="sd">"""Serialize the component's state."""</span>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">load_binary</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">binary</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""(Federation only) Deserialize from bytes and update instance for federation operations."""</span>
+<span class="w">    </span><span class="sd">"""Restore the received state into this component."""</span>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">aggregate_strategy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">components</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="s2">"FedOperations"</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""(Federation only) Define how to aggregate a set of federated components."""</span>
-
-<span class="k">def</span><span class="w"> </span><span class="nf">finalize_federation</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Release resources used during federation."""</span>
+<span class="w">    </span><span class="sd">"""Aggregate the models of the supplied components."""</span>
 </code></pre></div>
-<p>The tracker detectors (subclasses of <code>base_detectors.TrackerDetector</code>: New Event, New Value, New Value Combo, Value Range, Charset, Event Sequence, SCVS and ECVC) implement all four in <code>TrackerDetector</code>, which is the reference implementation. Set <code>allow_fed: true</code> in their <code>params</code> to enable it.</p>
-<p>The Bigram Frequency detector is also a tracker detector, but it disables the binary transfer: its <code>to_binary()</code> returns empty bytes. It therefore supports <strong>Combine first</strong> only, not <strong>Stack later</strong>.</p>
-<p><code>from_binary</code> rebuilds the detector as <code>type(self)(name=..., config=...)</code>, so a <code>TrackerDetector</code> subclass must be constructible from its name and config alone; give any other constructor argument a default.</p>
-<p>There are two main ways to use federation:</p>
+<p><code>CoreComponent.from_binary()</code> creates a component with the caller's configuration
+and calls its <code>load_binary()</code> method. Call <code>load_binary()</code> directly to update an
+existing component.</p>
+<p><code>aggregate()</code> calls <code>aggregate_strategy()</code> with the caller and its federation
+group, then returns the result of the caller's <code>to_binary()</code>. The aggregation
+strategy defines how to merge state and which components receive the result.</p>
+<p>There are two ways to form a federation group.</p>
 <ul>
-<li><strong>Combine first</strong>: This can only be used when all components run locally. The main idea is to simplify the process by allowing components to share memory.</li>
-<li><strong>Stack later</strong>: A more standard federated approach where the "weights" or state of each component are combined at the end.</li>
+<li><strong>Combine first</strong> joins local components in a shared group.</li>
+<li><strong>Stack later</strong> collects components or serialized state at the component that will aggregate them.</li>
 </ul>
+<p>For tracker snapshot and merge behavior, see <a href="../auxiliar/persistency/#tracker-federation">Tracker federation</a>.</p>
 <h2 id="example-class">Example class</h2>
 <p>For all the examples below, we will use this code:</p>
 <div class="language-python highlight"><span class="filename">Component with federation implemented</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.common.core</span><span class="w"> </span><span class="kn">import</span> <span class="n">CoreComponent</span>
@@ -2170,9 +2171,9 @@
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">NewComponent</span><span class="p">(</span><span class="n">CoreComponent</span><span class="p">):</span>  <span class="c1"># Inherit from CoreComponent</span>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">elems</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">elems</span> <span class="o">=</span> <span class="n">elems</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"FedExample"</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">elems</span><span class="o">=</span><span class="p">(),</span> <span class="n">name</span><span class="o">=</span><span class="s2">"FedExample"</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">elems</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">elems</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">aggregate_strategy</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">components</span><span class="p">):</span>
         <span class="n">final_list</span> <span class="o">=</span> <span class="p">[]</span>
@@ -2181,74 +2182,77 @@
 
         <span class="n">final_list</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">final_list</span><span class="p">))</span>
         <span class="k">for</span> <span class="n">component</span> <span class="ow">in</span> <span class="n">components</span><span class="p">:</span>
-            <span class="n">component</span><span class="o">.</span><span class="n">elems</span> <span class="o">=</span> <span class="n">final_list</span>
+            <span class="n">component</span><span class="o">.</span><span class="n">elems</span> <span class="o">=</span> <span class="n">final_list</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">to_binary</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&gt;</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span><span class="si">}</span><span class="s2">h"</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">from_binary</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">binary</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">load_binary</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">binary</span><span class="p">):</span>
         <span class="n">num_ints</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">binary</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span>
-        <span class="n">elems</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&gt;</span><span class="si">{</span><span class="n">num_ints</span><span class="si">}</span><span class="s2">h"</span><span class="p">,</span> <span class="n">binary</span><span class="p">))</span>
-        <span class="k">return</span> <span class="n">NewComponent</span><span class="p">(</span><span class="n">elems</span><span class="o">=</span><span class="n">elems</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">elems</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">struct</span><span class="o">.</span><span class="n">unpack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"&gt;</span><span class="si">{</span><span class="n">num_ints</span><span class="si">}</span><span class="s2">h"</span><span class="p">,</span> <span class="n">binary</span><span class="p">))</span>
 </code></pre></div>
 <h2 id="combine-first">Combine first</h2>
-<p>The diagram below shows the workflow:</p>
-<p><img alt="combine" src="../img/fed_combine_first.svg" /></p>
+<p>Join local components with <code>+</code>. Any member can call <code>aggregate()</code> to run the
+aggregation strategy over the group.</p>
 <p>Example 1:</p>
-<div class="language-python highlight"><span class="filename">Combine first example</span><pre><span></span><code><span class="n">detector1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
-<span class="n">detector2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
-<span class="n">detector3</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">])</span>
+<div class="language-python highlight"><span class="filename">Combine first example</span><pre><span></span><code><span class="n">component1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<span class="n">component2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">component3</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">])</span>
 
-<span class="n">detector1</span> <span class="o">+</span> <span class="n">detector2</span> <span class="o">+</span> <span class="n">detector3</span>
+<span class="n">component1</span> <span class="o">+</span> <span class="n">component2</span> <span class="o">+</span> <span class="n">component3</span>
 
-<span class="n">detector2</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>  <span class="c1"># Detector 2 is used as central node</span>
+<span class="n">component2</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 3"</span><span class="p">,</span> <span class="n">detector3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># All detectors have been updated</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Component 3"</span><span class="p">,</span> <span class="n">component3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># All components have been updated</span>
 </code></pre></div>
 <p>Example 2:</p>
-<div class="language-python highlight"><span class="filename">Combine first example</span><pre><span></span><code><span class="n">detector1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
-<span class="n">detector2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
-<span class="n">detector3</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">])</span>
+<div class="language-python highlight"><span class="filename">Combine first example</span><pre><span></span><code><span class="n">component1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<span class="n">component2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">component3</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">])</span>
 
-<span class="n">detector1</span> <span class="o">+</span> <span class="n">detector2</span> <span class="o">+</span> <span class="n">detector3</span>
+<span class="n">component1</span> <span class="o">+</span> <span class="n">component2</span> <span class="o">+</span> <span class="n">component3</span>
 
-<span class="n">detector2</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>  <span class="c1"># Detector 2 is used as central node</span>
+<span class="n">component2</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 3"</span><span class="p">,</span> <span class="n">detector3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># All detectors have been updated</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Component 3"</span><span class="p">,</span> <span class="n">component3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># All components have been updated</span>
 </code></pre></div>
 <h2 id="stack-later">Stack later</h2>
+<p>Call <code>stack()</code> on the component that will aggregate the state. Pass compatible
+components or the bytes returned by their <code>to_binary()</code> methods. For binary
+inputs, <code>stack()</code> creates components with <code>from_binary()</code>.</p>
+<p><code>aggregate(unstack=True)</code> clears the caller's stack after aggregation. Remote
+components can apply the returned binary state with <code>load_binary()</code>.</p>
 <p>The diagram below shows the workflow:</p>
 <p><img alt="stack" src="../img/fed_stack_later.svg" /></p>
 <p>Example 1:</p>
-<div class="language-python highlight"><span class="filename">Stack later example</span><pre><span></span><code><span class="n">detector1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
-<span class="n">detector2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
-<span class="n">detector3</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">])</span>
+<div class="language-python highlight"><span class="filename">Stack later example</span><pre><span></span><code><span class="n">component1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<span class="n">component2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">component3</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">])</span>
 
-<span class="n">detector1</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">detector2</span><span class="p">,</span> <span class="n">detector3</span><span class="p">])</span>
+<span class="n">component1</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">component2</span><span class="p">,</span> <span class="n">component3</span><span class="p">])</span>
 
-<span class="n">detector2</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 3"</span><span class="p">,</span> <span class="n">detector3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># It is no longer combined but stacked, so it will not work</span>
+<span class="n">component2</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Component 3"</span><span class="p">,</span> <span class="n">component3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># Component 2 aggregates only itself</span>
 
-<span class="n">detector1</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 3"</span><span class="p">,</span> <span class="n">detector3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># Now it will work</span>
+<span class="n">component1</span><span class="o">.</span><span class="n">aggregate</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Component 3"</span><span class="p">,</span> <span class="n">component3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># Component 1 aggregates the stack</span>
 </code></pre></div>
 <p>Example 2:</p>
-<div class="language-python highlight"><span class="filename">Stack later example</span><pre><span></span><code><span class="n">detector1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+<div class="language-python highlight"><span class="filename">Stack later example</span><pre><span></span><code><span class="n">component1</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
 
 <span class="n">binary2</span> <span class="o">=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span><span class="o">.</span><span class="n">to_binary</span><span class="p">()</span>
-<span class="n">binary3</span> <span class="o">=</span> <span class="p">(</span><span class="n">detector3</span> <span class="o">:=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">]))</span><span class="o">.</span><span class="n">to_binary</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Binary of Detector 3"</span><span class="p">,</span> <span class="n">binary3</span><span class="p">)</span>
+<span class="n">binary3</span> <span class="o">=</span> <span class="p">(</span><span class="n">component3</span> <span class="o">:=</span> <span class="n">NewComponent</span><span class="p">([</span><span class="mi">6</span><span class="p">]))</span><span class="o">.</span><span class="n">to_binary</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Binary of Component 3"</span><span class="p">,</span> <span class="n">binary3</span><span class="p">)</span>
 
-<span class="n">detector1</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">binary2</span><span class="p">,</span> <span class="n">binary3</span><span class="p">])</span>
-<span class="n">output</span> <span class="o">=</span> <span class="n">detector1</span><span class="o">.</span><span class="n">aggregate</span><span class="p">(</span><span class="n">unstack</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># unstack = True will free memory</span>
+<span class="n">component1</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">binary2</span><span class="p">,</span> <span class="n">binary3</span><span class="p">])</span>
+<span class="n">output</span> <span class="o">=</span> <span class="n">component1</span><span class="o">.</span><span class="n">aggregate</span><span class="p">(</span><span class="n">unstack</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 1"</span><span class="p">,</span> <span class="n">detector1</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># Detector 1 has been updated</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Component 1"</span><span class="p">,</span> <span class="n">component1</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Output binary"</span><span class="p">,</span> <span class="n">output</span><span class="p">)</span>  <span class="c1"># Output that we send to other components</span>
 
-<span class="c1"># We update detector 3 now</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 3"</span><span class="p">,</span> <span class="n">detector3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># Now detector 3 is not in the shared memory, so it will not work</span>
-<span class="n">detector3</span> <span class="o">=</span> <span class="n">detector3</span><span class="o">.</span><span class="n">from_binary</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Detector 3"</span><span class="p">,</span> <span class="n">detector3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>  <span class="c1"># Now it will work</span>
+<span class="c1"># Apply the aggregated state to the remote component.</span>
+<span class="n">component3</span><span class="o">.</span><span class="n">load_binary</span><span class="p">(</span><span class="n">output</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Component 3"</span><span class="p">,</span> <span class="n">component3</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span>
 </code></pre></div>
 
 
