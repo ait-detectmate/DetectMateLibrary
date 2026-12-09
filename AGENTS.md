@@ -31,6 +31,8 @@ protoc --proto_path=src/detectmatelibrary/schemas/protobuf/ \
 mate create --type parser --name MyParser --dir ./my_parser
 ```
 
+Service compatibility is checked by the DetectMateWorkspace Ecosystem check on every PR: it runs the DetectMateService tests against this Library. Run it locally from a DetectMateWorkspace clone with `uv run ws suite service`.
+
 ## Architecture
 
 ### Data Flow
