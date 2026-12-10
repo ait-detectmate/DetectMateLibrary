@@ -10,6 +10,7 @@ from detectmatelibrary.detectors.deeplog_detector import DeeplogDetectorConfig
 from detectmatelibrary.detectors.ecvc_detector import ECVCDetectorConfig
 from detectmatelibrary.detectors.event_sequence_detector import EventSequenceDetectorConfig
 from detectmatelibrary.detectors.logbert_detector import LogBertDetectorConfig
+from detectmatelibrary.detectors.missing_value_detector import MissingValueDetectorConfig
 from detectmatelibrary.detectors.new_event_detector import NewEventDetectorConfig
 from detectmatelibrary.detectors.new_value_detector import NewValueDetectorConfig
 from detectmatelibrary.detectors.rule_detector import RuleDetectorConfig
@@ -269,6 +270,11 @@ DETECTOR_DOCS: list[tuple[CoreConfig, type[CoreConfig], str]] = [
         "docs/detectors/event_sequence.md",
     ),
     (LogBertDetectorConfig(), DeepLearningDetectorConfig, "docs/detectors/logbert.md"),
+    (
+        MissingValueDetectorConfig(),
+        VariableDetectorConfig,
+        "docs/detectors/missing_value.md",
+    ),
     (NewEventDetectorConfig(), TrackerDetectorConfig, "docs/detectors/new_event.md"),
     (NewValueDetectorConfig(), VariableDetectorConfig, "docs/detectors/new_value.md"),
     (RuleDetectorConfig(), CoreDetectorConfig, "docs/detectors/rule_based.md"),
