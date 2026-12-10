@@ -1,0 +1,8 @@
+detectors:
+  LoginSessionDetector:
+    method_type: event_correlation_detector
+    auto_config: false          # nothing to configure
+    params:
+      data_use_training: 40     # learn from the first 40 logs, then detect
+      max_observations: 10      # a pair must hold 7 of 10 times to become a rule (default 500: 439 times)
+      seed: 0                   # the same seed and logs give the same rules

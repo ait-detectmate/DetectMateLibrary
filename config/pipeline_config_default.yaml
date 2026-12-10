@@ -133,3 +133,8 @@ detectors:
                     header_variables:
                         - pos: level
                           params: {}
+
+    EventCorrelationDetector:
+        method_type: event_correlation_detector
+        auto_config: False
+        params: {}
