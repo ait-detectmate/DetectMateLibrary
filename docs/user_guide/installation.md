@@ -7,7 +7,7 @@
 - **[uv](https://docs.astral.sh/uv/)** (recommended) or pip.
 - **git**, to get the source code.
 
-## Install from source
+## Install from soruce
 
 It is recommended to use [uv](https://docs.astral.sh/uv/) for installation. Clone
 the repository and install it from the project root:
@@ -18,13 +18,11 @@ cd DetectMateLibrary
 uv sync
 ```
 
-(If you prefer pip/venv, create a virtualenv first.)
-
-Changes to the source tree are then reflected immediately. To install DetectMate
-as a library into a different environment instead:
+## Install from ip
+To install DetectMate as a library into a different environment:
 
 ```console title="Install with pip"
-uv pip install --no-cache-dir /path/to/DetectMateLibrary
+uv pip install detectmatelibrary
 ```
 
 ## Optional dependencies
