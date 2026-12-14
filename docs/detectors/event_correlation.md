@@ -21,7 +21,7 @@ Input and output schemas in the pipeline
 
 During training, a log is paired with the recent logs kept as candidates into random hypotheses: "B follows A" (forward) or "B precedes A" (backward), within `hypothesis_max_delta_time` seconds. A hypothesis is observed every time A occurs. It becomes a rule once B was there in `min_eval_true` of at most `max_observations` observations, and it is dropped as soon as that can no longer happen. `min_eval_true` comes from a binomial test with `p0` and `alpha`.
 
-This needs a lot of training data. With the defaults (`max_observations` 500, `p0` 0.9, `alpha` 0.05), a pair has to hold 439 times before it becomes a rule, so an event that occurs once a minute needs more than seven hours of training logs. A smaller `max_observations` learns faster (50: 41 times) but tests each pair on fewer observations.
+With the defaults (`max_observations` 500, `p0` 0.9, `alpha` 0.05), a pair has to hold 439 times before it becomes a rule. A smaller `max_observations` lowers that number (50: 41 times) but tests each pair on fewer observations.
 
 Every log that takes part checks every rule. A forward rule waits up to `hypothesis_max_delta_time` seconds after A for B; a backward rule looks back that far when A comes. Each rule keeps its last `max_observations` checks and alerts when they hold more misses than training allows; after an alert, its window starts again. With the defaults, a single missing event does not alert: every rule allows at least the misses the binomial test allows (61 of 500), and one whose hit rate in training was below `p0` allows more. With `process()`, the logs used for training are checked as well; a rule learned from a log is checked from the next log on.
 
