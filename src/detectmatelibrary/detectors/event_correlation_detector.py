@@ -17,81 +17,6 @@ from pydantic import Field, model_validator
 Event = Tuple[Any, ...]
 
 
-class EventCorrelationDetectorConfig(TrackerDetectorConfig):
-    method_type: str = Field(
-        default="event_correlation_detector", description="Indicates what type of method it is."
-    )
-    hypothesis_max_delta_time: float = Field(
-        default=5.0,
-        ge=0.01,
-        description=(
-            "Seconds of log time within which the second event of a pair must follow "
-            "(or precede) the first."
-        ),
-    )
-    max_hypotheses: int = Field(
-        default=1000,
-        ge=1,
-        description=(
-            "No new hypotheses are made while this many are open; checked once per log, "
-            "so one log can add up to candidates_size more."
-        ),
-    )
-    generation_probability: float = Field(
-        default=1.0,
-        ge=0,
-        le=1,
-        description="Probability that a log is kept as a candidate to pair later logs with.",
-    )
-    generation_factor: float = Field(
-        default=1.0,
-        ge=0,
-        le=1,
-        description="Probability that a log is paired with all current candidates into new hypotheses.",
-    )
-    candidates_size: int = Field(default=10, ge=1, description="Candidates kept at most.")
-    max_observations: int = Field(
-        default=500,
-        ge=1,
-        le=1000,
-        description=(
-            "Observations a hypothesis is tested on before it becomes a rule or is dropped, "
-            "and the number of recent checks a rule is judged on. At most 1000; larger values "
-            "can overflow the binomial test."
-        ),
-    )
-    p0: float = Field(
-        default=0.9,
-        ge=0,
-        le=1,
-        description="Share of observations in which a pair must hold to become a rule (binomial test).",
-    )
-    alpha: float = Field(default=0.05, ge=0, le=1, description="Significance level of the binomial test.")
-    hypotheses_eval_delta_time: float = Field(
-        default=120.0,
-        ge=0.01,
-        description="Seconds of log time between the rounds that drop hypotheses no longer observed.",
-    )
-    delta_time_to_discard_hypothesis: float = Field(
-        default=180.0,
-        ge=0.01,
-        description=(
-            "Seconds of log time without observations after which a hypothesis is dropped. "
-            "Must be >= hypotheses_eval_delta_time."
-        ),
-    )
-    seed: int = Field(
-        default=0,
-        description="Seed for the random hypothesis generation; the same seed and input give the same rules.",
-    )
-
-    @model_validator(mode="after")
-    def _validate_discard_time(self) -> "EventCorrelationDetectorConfig":
-        if self.delta_time_to_discard_hypothesis < self.hypotheses_eval_delta_time:
-            raise ValueError("delta_time_to_discard_hypothesis must be >= hypotheses_eval_delta_time")
-        return self
-
-
 @lru_cache(maxsize=1024)
 def min_eval_true(max_observations: int, p0: float, alpha: float) -> int:
     """Fewest hits out of ``max_observations`` that keep a pair holding with
@@ -107,6 +32,17 @@ def min_eval_true(max_observations: int, p0: float, alpha: float) -> int:
         if total > 1 - alpha:
             return max_observations - misses
     return max_observations
+
+
+def _event(value: List[Any]) -> Event:
+    """An event read back from JSON, where its tuples became lists."""
+    return tuple(tuple(part) if isinstance(part, list) else part for part in value)
+
+
+def _describe(event: Event) -> str:
+    """``EventID 3``, or ``EventID 3 (user=alice)`` with variables."""
+    variables = ", ".join(f"{name}={value}" for name, value in event[1:])
+    return f"EventID {event[0]}" + (f" ({variables})" if variables else "")
 
 
 class _Pair:
@@ -183,6 +119,81 @@ class _Pairs:
 
     def __iter__(self) -> Iterator[_Pair]:
         return (pair for pairs in self.by_trigger.values() for pair in pairs)
+
+
+class EventCorrelationDetectorConfig(TrackerDetectorConfig):
+    method_type: str = Field(
+        default="event_correlation_detector", description="Indicates what type of method it is."
+    )
+    hypothesis_max_delta_time: float = Field(
+        default=5.0,
+        ge=0.01,
+        description=(
+            "Seconds of log time within which the second event of a pair must follow "
+            "(or precede) the first."
+        ),
+    )
+    max_hypotheses: int = Field(
+        default=1000,
+        ge=1,
+        description=(
+            "No new hypotheses are made while this many are open; checked once per log, "
+            "so one log can add up to candidates_size more."
+        ),
+    )
+    generation_probability: float = Field(
+        default=1.0,
+        ge=0,
+        le=1,
+        description="Probability that a log is kept as a candidate to pair later logs with.",
+    )
+    generation_factor: float = Field(
+        default=1.0,
+        ge=0,
+        le=1,
+        description="Probability that a log is paired with all current candidates into new hypotheses.",
+    )
+    candidates_size: int = Field(default=10, ge=1, description="Candidates kept at most.")
+    max_observations: int = Field(
+        default=500,
+        ge=1,
+        le=1000,
+        description=(
+            "Observations a hypothesis is tested on before it becomes a rule or is dropped, "
+            "and the number of recent checks a rule is judged on. At most 1000; larger values "
+            "can overflow the binomial test."
+        ),
+    )
+    p0: float = Field(
+        default=0.9,
+        ge=0,
+        le=1,
+        description="Share of observations in which a pair must hold to become a rule (binomial test).",
+    )
+    alpha: float = Field(default=0.05, ge=0, le=1, description="Significance level of the binomial test.")
+    hypotheses_eval_delta_time: float = Field(
+        default=120.0,
+        ge=0.01,
+        description="Seconds of log time between the rounds that drop hypotheses no longer observed.",
+    )
+    delta_time_to_discard_hypothesis: float = Field(
+        default=180.0,
+        ge=0.01,
+        description=(
+            "Seconds of log time without observations after which a hypothesis is dropped. "
+            "Must be >= hypotheses_eval_delta_time."
+        ),
+    )
+    seed: int = Field(
+        default=0,
+        description="Seed for the random hypothesis generation; the same seed and input give the same rules.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_discard_time(self) -> "EventCorrelationDetectorConfig":
+        if self.delta_time_to_discard_hypothesis < self.hypotheses_eval_delta_time:
+            raise ValueError("delta_time_to_discard_hypothesis must be >= hypotheses_eval_delta_time")
+        return self
 
 
 class EventCorrelationDetector(TrackerDetector):
@@ -445,14 +456,3 @@ class EventCorrelationDetector(TrackerDetector):
             ("forward" if rule.forward else "back", rule.trigger, rule.implied, rule.min_eval_true)
             for pairs in self._rules.values() for rule in pairs
         )
-
-
-def _event(value: List[Any]) -> Event:
-    """An event read back from JSON, where its tuples became lists."""
-    return tuple(tuple(part) if isinstance(part, list) else part for part in value)
-
-
-def _describe(event: Event) -> str:
-    """``EventID 3``, or ``EventID 3 (user=alice)`` with variables."""
-    variables = ", ".join(f"{name}={value}" for name, value in event[1:])
-    return f"EventID {event[0]}" + (f" ({variables})" if variables else "")
