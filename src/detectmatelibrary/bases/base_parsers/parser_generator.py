@@ -1,17 +1,20 @@
-from detectmatelibrary.common.parser import CoreParser, CoreParserConfig
-from detectmatelibrary.common._core_op._fed_component import FedOperations
-from detectmatelibrary import schemas
+from os import PathLike
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any, Callable, cast
 
+import fsspec
+import msgpack
+from detectmateperformance._iparser import IParser
 from detectmateperformance.match_tree import TreeMatcher
 from detectmateperformance.types_ import LogTemplates
-from detectmateperformance._iparser import IParser
-
-from detectmatelibrary.utils.finetune import Combinations
-
-from typing import Any, Callable, cast, Optional
-
+from fsspec.implementations.local import LocalFileSystem
 from pydantic import Field
-import msgpack
+
+from detectmatelibrary import schemas
+from detectmatelibrary.common._core_op._fed_component import FedOperations
+from detectmatelibrary.common.parser import CoreParser, CoreParserConfig
+from detectmatelibrary.utils.finetune import Combinations
 
 
 class ParserGeneratorConfig(CoreParserConfig):
@@ -62,6 +65,46 @@ def _get_best_config(
 
     new_config: ParserGeneratorConfig = comb.get_best()  # type: ignore
     return new_config
+
+
+class BinaryManager:
+    @staticmethod
+    def values2binary(values: list[str]) -> bytes:
+        if not values:
+            return b""
+        binary: bytes = msgpack.packb(values, use_bin_type=True)
+        return binary
+
+    @staticmethod
+    def values2bfile(
+        values: list[str], path: str | PathLike[str], storage_options: dict[str, Any] | None = None
+    ) -> None:
+        binary = BinaryManager.values2binary(values)
+        fs, filename = fsspec.url_to_fs(path, **(storage_options or {}))
+        if not isinstance(fs, LocalFileSystem):
+            fs.pipe_file(filename, binary)
+            return
+
+        destination = Path(filename)
+        if fs.auto_mkdir:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=destination.parent) as temp_dir:
+            snapshot = Path(temp_dir) / destination.name
+            snapshot.write_bytes(binary)
+            snapshot.replace(destination)
+
+    @staticmethod
+    def binary2values(binary: bytes) -> list[str]:
+        values: object = msgpack.unpackb(binary, raw=False) if binary else []
+        if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+            raise ValueError("Parser state must contain a list of template strings")
+        return cast(list[str], values)
+
+    @staticmethod
+    def filel2values(path: str | PathLike[str], storage_options: dict[str, Any] | None = None) -> list[str]:
+        fs, filename = fsspec.url_to_fs(path, **(storage_options or {}))
+        binary = cast(bytes, fs.cat_file(filename))
+        return BinaryManager.binary2values(binary)
 
 
 class ParserGenerator(CoreParser):
@@ -137,21 +180,26 @@ class ParserGenerator(CoreParser):
             parser.set_templates(templates)
 
     def to_binary(self) -> bytes:
-        templates = self.get_templates()
-        if not templates:
-            return b""
-        binary: bytes = msgpack.packb(templates, use_bin_type=True)
-        return binary
+        return BinaryManager.values2binary(self.get_templates())
 
     def load_binary(self, binary: bytes) -> None:
-        templates = msgpack.unpackb(binary, raw=False) if binary else []
-        self.set_templates(templates)
+        self.set_templates(BinaryManager.binary2values(binary))
 
     # ---- Import/Export methods --------------
-    def import_state(self, path: str | bytes, storage_options: Optional[dict[str, Any]] = None) -> None:
-        pass
+    def import_state(
+        self, path: str | PathLike[str] | bytes, storage_options: dict[str, Any] | None = None
+    ) -> None:
+        """Restore the template matcher from a file or binary snapshot."""
+        if isinstance(path, bytes):
+            self.load_binary(path)
+        else:
+            self.set_templates(BinaryManager.filel2values(path, storage_options))
 
     def export_state(
-        self, path: str | None = None, storage_options: Optional[dict[str, Any]] = None
+        self, path: str | PathLike[str] | None = None, storage_options: dict[str, Any] | None = None
     ) -> bytes | None:
-        pass
+        """Save the templates to a file or return them as bytes."""
+        if path is None:
+            return self.to_binary()
+        BinaryManager.values2bfile(self.get_templates(), path, storage_options)
+        return None

@@ -123,7 +123,7 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
 
     # ------ Import/Export components -----
     def export_state(
-        self, path: str | None = None, storage_options: Optional[dict[str, Any]] = None,
+        self, path: Optional[str] = None, storage_options: Optional[dict[str, Any]] = None,
     ) -> bytes | None:
         """Save this component's state."""
         warnings.warn("Export state is empty, will do nothing")
