@@ -2,22 +2,30 @@
 
 This module tests the EventCorrelationDetector implementation including:
 - Configuration: the AMiner defaults, validation and selection by method_type
+- Initialization with the default and a custom configuration
 - The binomial test threshold, against AMiner's get_min_eval_true
 - Training: rules in both directions; the same seed gives the same rules
 - Detection: every log checks the rules, from the log after the one a rule
   was learned from, also during training
 - Events with configured variables and logs without a readable Time
-- The state: only the rules are saved and federated
+- The state: only the rules are saved
+- Federation: both detectors get the rules of both, locally and through a
+  binary; a pair learned twice keeps the more tolerant rule
 - Parity with the AMiner EventCorrelationDetector, and where it deliberately differs
+- End-to-end regression on audit.log, also federated and through a binary
 """
 from detectmatelibrary.detectors.event_correlation_detector import (
     EventCorrelationDetector,
     EventCorrelationDetectorConfig,
     min_eval_true,
 )
+from detectmatelibrary.helper.from_to import From
 from detectmatelibrary.helper.select_component import selectComponent
+from detectmatelibrary.parsers.template_matcher import MatcherParser
 import detectmatelibrary.schemas as sc
 from detectmatelibrary.utils.aux import time_test_mode
+from detectmatelibrary.utils.data_buffer import BufferMode
+from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
 
 from pydantic import ValidationError
 
@@ -146,6 +154,26 @@ class TestEventCorrelationDetectorConfig:
 
         assert isinstance(detector, EventCorrelationDetector)
         assert detector.config.seed == 7
+
+
+class TestEventCorrelationDetectorInitialization:
+    """Test EventCorrelationDetector initialization and configuration."""
+
+    def test_default_initialization(self):
+        detector = EventCorrelationDetector()
+
+        assert detector.name == "EventCorrelationDetector"
+        assert detector.data_buffer.mode == BufferMode.NO_BUF
+        assert detector.input_schema == sc.ParserSchema
+        assert detector.output_schema == sc.DetectorSchema
+        assert detector.get_rules() == []
+
+    def test_custom_config_initialization(self):
+        detector = _detector(name="CustomInit", max_dtime=10.0, seed=3)
+
+        assert detector.name == "CustomInit"
+        assert (detector.config.max_dtime, detector.config.seed) == (10.0, 3)
+        assert isinstance(detector.persistency.event_struct.fast_persistency, dict)
 
 
 class TestMinEvalTrue:
@@ -299,6 +327,49 @@ class TestEventCorrelationDetectorState:
         _run(detector, _pairs(100)[0])
         assert detector.from_binary(detector.to_binary()).get_rules() == detector.get_rules()
 
+
+class TestEventCorrelationDetectorFederation:
+    """Each detector learns one pair; after federation both report a break of
+    either pair."""
+
+    @pytest.mark.parametrize("via_binary", [False, True], ids=["local", "binary"])
+    def test_combining_detectors_updates_both_models(self, via_binary):
+        left, right = _detector(training=40, **STRICT), _detector(training=40, **STRICT)
+        _run(left, _pairs(20)[0])
+        lines, time = _pairs(20, events=(3, 4))
+        _run(right, lines)
+        breaks = [(2, time), (4, time + 10)]  # event 2 without event 1 before it, event 4 without event 3
+        assert _keys(_run(left, breaks)) == {0: {"EventID 1 <- EventID 2"}}
+        assert _keys(_run(right, breaks)) == {1: {"EventID 3 <- EventID 4"}}
+
+        if via_binary:
+            left.stack(right.to_binary())
+            right.load_binary(left.aggregate(unstack=True))
+        else:
+            (left + right).aggregate()
+
+        both = {0: {"EventID 1 <- EventID 2"}, 1: {"EventID 3 <- EventID 4"}}
+        intact = _pairs(5, start=time + 20)[0] + _pairs(5, start=time + 70, events=(3, 4))[0]
+        for detector in (left, right):
+            assert _keys(_run(detector, breaks)) == both
+            assert _run(detector, intact) == {}
+
+    def test_loading_aggregated_binary_replaces_an_existing_model(self):
+        aggregator, worker, receiver = [_detector(training=40, **STRICT) for _ in range(3)]
+        _run(aggregator, _pairs(20)[0])
+        _run(worker, _pairs(20, events=(3, 4))[0])
+        lines, time = _pairs(20, events=(5, 6))
+        _run(receiver, lines)
+
+        aggregator.stack(worker.to_binary())
+        receiver.load_binary(aggregator.aggregate(unstack=True))
+
+        assert _rules(receiver) == {
+            ("forward", 1, 2, 5), ("back", 2, 1, 5), ("forward", 3, 4, 5), ("back", 4, 3, 5)
+        }
+        breaks = [(2, time), (4, time + 10), (6, time + 20)]
+        assert _keys(_run(receiver, breaks)) == {0: {"EventID 1 <- EventID 2"}, 1: {"EventID 3 <- EventID 4"}}
+
     def test_federation_keeps_the_more_tolerant_rule(self):
         """Federation can bring one pair twice, with different thresholds."""
         params = {"max_observations": 10, "training": 40}
@@ -392,3 +463,92 @@ class TestEventCorrelationDetectorAMinerDifferences:
         detector = _detector(training=len(lines), **STRICT)
         _run(detector, lines)
         assert _rules(detector) == {("forward", 1, 2, 5), ("back", 2, 1, 5)}
+
+
+_PARSER_CONFIG = {
+    "parsers": {
+        "MatcherParser": {
+            "method_type": "matcher_parser",
+            "auto_config": False,
+            # <Line> keeps the record number out of <Time>, the log time this detector reads
+            "log_format": "type=<Type> msg=audit(<Time>:<Line>): <Content>",
+            "time_format": None,
+            "params": {
+                "remove_spaces": True,
+                "remove_punctuation": True,
+                "lowercase": True,
+                "path_templates": AUDIT_TEMPLATES,
+            },
+        }
+    }
+}
+# the nine templates of audit_templates.txt, told apart by the record type (USER_START, CRED_DISP, ...)
+_AUDIT_EVENTS = {event_id: {"type": {"header_variables": [{"pos": "Type"}]}} for event_id in range(9)}
+# The su and sudo sessions of the attack (1859-1867) skip steps of a cron session, such as LOGIN, and close
+# in another order; a missing follower is reported on the first log after its window (1863, 1868). 1800 is
+# a SERVICE_STOP whose SERVICE_START is the last training log: train() does not check rules.
+_AUDIT_ALERTS = {"1800", "1862", "1863", "1865", "1866", "1867", "1868"}
+
+
+def _audit_detector():
+    """Rules that held in all of their ten observations (p0 1.0).
+
+    The cron sessions in audit.log are up to half an hour apart, so a
+    hypothesis waits an hour for its next observation, and max_dtime is
+    10 seconds, as one cron job in the test part runs 5.7 seconds.
+    """
+    return _detector(events=_AUDIT_EVENTS, p0=1.0, max_observations=10, max_dtime=10, dtime_discard=3600)
+
+
+def _detected_ids(detector, logs):
+    """The logIDs of the logs that raised an alert."""
+    return {log["logID"] for log in logs if detector.detect(log, output_=sc.DetectorSchema())}
+
+
+class TestEventCorrelationDetectorEndToEnd:
+    """Regression test: full train/detect pipeline on audit.log."""
+
+    @pytest.mark.ignored
+    def test_audit_log_anomalies(self):
+        parser = MatcherParser(config=_PARSER_CONFIG)
+        detector = _audit_detector()
+
+        logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
+        for log in logs[:TRAIN_UNTIL]:
+            detector.train(log)
+
+        assert _detected_ids(detector, logs[TRAIN_UNTIL:]) == _AUDIT_ALERTS
+
+    @pytest.mark.ignored
+    def test_audit_log_anomalie_fed(self):
+        parser = MatcherParser(config=_PARSER_CONFIG)
+        detector1, detector2 = _audit_detector(), _audit_detector()
+
+        logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
+        for i, log in enumerate(logs[:TRAIN_UNTIL]):
+            if i < 10:
+                detector1.train(log)
+            else:
+                detector2.train(log)
+        assert detector2.persistency != detector1.persistency
+
+        (detector1 + detector2).aggregate()
+        assert detector2.persistency == detector1.persistency
+        assert detector1.get_rules() == detector2.get_rules() != []
+
+        assert _detected_ids(detector1, logs[TRAIN_UNTIL:]) == _AUDIT_ALERTS
+
+    @pytest.mark.ignored
+    def test_audit_log_anomalie_binary(self):
+        parser = MatcherParser(config=_PARSER_CONFIG)
+        detector1 = _audit_detector()
+
+        logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
+        for log in logs[:TRAIN_UNTIL]:
+            detector1.train(log)
+
+        detector2 = _audit_detector().from_binary(detector1.to_binary())
+        assert detector2.persistency == detector1.persistency
+        assert detector2.get_rules() == detector1.get_rules() != []
+
+        assert _detected_ids(detector2, logs[TRAIN_UNTIL:]) == _AUDIT_ALERTS
