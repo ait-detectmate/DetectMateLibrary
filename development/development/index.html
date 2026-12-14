@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../img/small_logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2020,6 +2020,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cross-repo-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-repo checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#implement-auto-configuration-in-a-detector" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2173,6 +2184,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cross-repo-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-repo checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#implement-auto-configuration-in-a-detector" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2267,6 +2289,22 @@ and is installed with the <code>dev</code> dependency group. To ensure pre-commi
 marker and are skipped by default. Either <code>--run-deeplearning</code> or
 <code>--run-ignored</code> enables them. Use <code>-m deeplearning</code> to select just this group.</p>
 <div class="language-console highlight"><span class="filename">Run deep-learning utility tests</span><pre><span></span><code><span class="go">uv run --dev pytest --run-deeplearning -m deeplearning</span>
+</code></pre></div>
+<h2 id="cross-repo-checks">Cross-repo checks</h2>
+<p>Every pull request runs the Ecosystem check from
+<a href="https://github.com/ait-detectmate/DetectMateWorkspace">DetectMateWorkspace</a>. It tests the PR's
+Library commit together with the other DetectMate repos at their last known-good commits. It
+runs two suites: the cross-repo tests in DetectMateWorkspace (<code>fast</code>) and the DetectMateService
+tests against this Library (<code>service</code>). So a change that breaks the Service fails in the Library
+PR.</p>
+<p>If your change needs an open PR in another DetectMate repo, add a line to the PR description,
+so the check tests the two PRs together:</p>
+<div class="language-text highlight"><span class="filename">Pair two PRs</span><pre><span></span><code>Depends-On: ait-detectmate/&lt;Repo&gt;#&lt;number&gt;
+</code></pre></div>
+<p>To run the same suites locally, clone DetectMateWorkspace and follow its README. Then, from the
+DetectMateWorkspace folder:</p>
+<div class="language-console highlight"><span class="filename">Run the cross-repo suites</span><pre><span></span><code><span class="go">uv run ws suite fast</span>
+<span class="go">uv run ws suite service</span>
 </code></pre></div>
 <h2 id="implement-auto-configuration-in-a-detector">Implement auto-configuration in a detector</h2>
 <p>The user-facing side of auto-configuration is described in the <a href="../detectors/#auto-configuration-optional">Detectors overview</a>. This section covers what a detector has to implement to support it.</p>
