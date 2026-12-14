@@ -1,0 +1,25 @@
+name: Ecosystem
+on:
+  pull_request:
+    branches: [development, main]
+    types: [opened, synchronize, reopened, edited]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ecosystem:
+    # A body edit re-runs the check only if a Depends-On line may have changed.
+    # Bot edits (e.g. apps that add a PR footer) never do, so they can't cancel a run.
+    if: >-
+      github.event.action != 'edited' ||
+      (github.event.changes.body != null &&
+       github.event.sender.type != 'Bot' &&
+       (contains(github.event.changes.body.from, 'Depends-On:') ||
+        contains(github.event.pull_request.body, 'Depends-On:')))
+    concurrency:
+      group: ecosystem-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: ait-detectmate/DetectMateWorkspace/.github/workflows/ecosystem-check.yml@main
+    with:
+      repo: DetectMateLibrary
+      sha: ${{ github.event.pull_request.head.sha }}
