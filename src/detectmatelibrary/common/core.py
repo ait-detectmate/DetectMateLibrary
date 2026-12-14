@@ -19,7 +19,7 @@ from detectmatelibrary.schemas import BaseSchema
 from detectmatelibrary.tools.logging import logger, setup_logging
 
 
-from typing import Any, Self
+from typing import Any, Self, Optional
 from pydantic import Field
 import warnings
 
@@ -33,11 +33,11 @@ class CoreConfig(BasicConfig):
     start_id: int = Field(
         default=10, description="Number used to start the unique ID generator."
     )
-    data_use_training: int | None = Field(
+    data_use_training: Optional[int] = Field(
         default=None,
         description="Number of logs used for training. None skips training.",
     )
-    data_use_configure: int | None = Field(
+    data_use_configure: Optional[int] = Field(
         default=None,
         description="Number of logs used for the configuration step. None skips it.",
     )
@@ -53,7 +53,7 @@ class CoreConfig(BasicConfig):
             "before the buffer spills to Parquet files on disk, in parts of this many records."
         ),
     )
-    train_buffer_dir: str | None = Field(
+    train_buffer_dir: Optional[str] = Field(
         default=None,
         description=(
             "Local directory for the spilled training buffer. None uses the system temp "
@@ -61,10 +61,10 @@ class CoreConfig(BasicConfig):
             "removed after training reads it; a killed process leaves it behind."
         ),
     )
-    connector_name: str | None = Field(
+    connector_name: Optional[str] = Field(
         default=None, description="Add a connector to the output schema.",
     )
-    connector_url: str | None = Field(
+    connector_url: Optional[str] = Field(
         default=None, description="Set up the URL of the connector for the output schema.",
     )
 
@@ -123,14 +123,14 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
 
     # ------ Import/Export components -----
     def export_state(
-        self, path: str | None = None, storage_options: dict[str, Any] | None = None,
+        self, path: str | None = None, storage_options: Optional[dict[str, Any]] = None,
     ) -> bytes | None:
         """Save this component's state."""
         warnings.warn("Export state is empty, will do nothing")
         return None
 
     def import_state(
-        self, path: str | bytes, storage_options: dict[str, Any] | None = None
+        self, path: str | bytes, storage_options: Optional[dict[str, Any]] = None
     ) -> None:
         """Restore this component's state."""
         warnings.warn("Import state is empty, will do nothing")
