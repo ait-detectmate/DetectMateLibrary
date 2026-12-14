@@ -13,9 +13,9 @@ Input and output schemas in the pipeline
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ✅ picks the variables to monitor | ✅ unless `auto_config: true` | ✅ local and binary |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ✅  | ✅  | ✅  | ✅ |
 
 ## Description
 

@@ -23,9 +23,9 @@ messages are not carried over (see [What `run()` fills in for you](../alert_aggr
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ❌ | ❌ | ❌ | ❌ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ❌ | ❌ | ❌ | ❌ | ❌ |
 
 
 ## Example

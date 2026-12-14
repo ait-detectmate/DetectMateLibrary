@@ -12,9 +12,9 @@ Input and output schemas in the pipeline
 | **Output** | [ParserSchema](../schemas.md) | Structured log   |
 
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ✅  | ❌  | ✅ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ✅  | ❌  | ✅ | ✅ |
 
 !!! warning "Not yet stable"
     This parser is not yet in a stable release and may behave differently across platforms or hardware.
