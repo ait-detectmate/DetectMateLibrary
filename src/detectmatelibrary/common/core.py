@@ -21,6 +21,7 @@ from detectmatelibrary.tools.logging import logger, setup_logging
 
 from typing import Any, Self
 from pydantic import Field
+import warnings
 
 
 setup_logging()
@@ -102,6 +103,7 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             name=self.name,
         )
 
+    # ------ Federation components----
     def from_binary(self, binary: bytes) -> Self:
         """Construct a component with this configuration and load its state."""
         component = self._new_for_binary()
@@ -119,26 +121,21 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             output_schema=self.output_schema,
         )
 
+    # ------ Import/Export components -----
     def export_state(
-        self,
-        path: str | None = None,
-        storage_options: dict[str, Any] | None = None,
+        self, path: str | None = None, storage_options: dict[str, Any] | None = None,
     ) -> bytes | None:
-        """Save this component's state.
-
-        The base has none, so returns None. Components with state
-        override this (see base_detectors.TrackerDetector).
-        """
+        """Save this component's state."""
+        warnings.warn("Export state is empty, will do nothing")
         return None
 
     def import_state(
         self, path: str | bytes, storage_options: dict[str, Any] | None = None
     ) -> None:
-        """Restore this component's state.
+        """Restore this component's state."""
+        warnings.warn("Import state is empty, will do nothing")
 
-        The base has none, so does nothing.
-        """
-
+    # ----- Component state methods ----
     def update_state(self, state: StatesL) -> None:
         if state == "keep_configuring" and self.config.use_config_data_as_training:
             logger.warning(
@@ -151,6 +148,7 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
     def get_state(self) -> str:
         return self.fitlogic.get_last_state()
 
+    # ---- Run component methods -----
     def get_window_size(self) -> int:
         return self.data_buffer.get_window_size()
 

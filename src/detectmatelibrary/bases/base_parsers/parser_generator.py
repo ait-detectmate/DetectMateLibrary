@@ -8,7 +8,7 @@ from detectmateperformance._iparser import IParser
 
 from detectmatelibrary.utils.finetune import Combinations
 
-from typing import Any, Callable, cast
+from typing import Any, Callable, cast, Optional
 
 from pydantic import Field
 import msgpack
@@ -146,3 +146,12 @@ class ParserGenerator(CoreParser):
     def load_binary(self, binary: bytes) -> None:
         templates = msgpack.unpackb(binary, raw=False) if binary else []
         self.set_templates(templates)
+
+    # ---- Import/Export methods --------------
+    def import_state(self, path: str | bytes, storage_options: Optional[dict[str, Any]] = None) -> None:
+        pass
+
+    def export_state(
+        self, path: str | None = None, storage_options: Optional[dict[str, Any]] = None
+    ) -> bytes | None:
+        pass
