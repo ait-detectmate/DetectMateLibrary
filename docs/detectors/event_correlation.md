@@ -19,11 +19,11 @@ Input and output schemas in the pipeline
 
 ## Description
 
-During training, a log is paired with the recent logs kept as candidates into random hypotheses: "B follows A" (forward) or "B precedes A" (backward), within `hypothesis_max_delta_time` seconds. A hypothesis is observed every time A occurs. It becomes a rule once B was there in `min_eval_true` of at most `max_observations` observations, and it is dropped as soon as that can no longer happen. `min_eval_true` comes from a binomial test with `p0` and `alpha`.
+During training, a log is paired with the recent logs kept as candidates into random hypotheses: "B follows A" (forward) or "B precedes A" (backward), within `max_dtime` seconds. A hypothesis is observed every time A occurs. It becomes a rule once B was there in `min_eval_true` of at most `max_observations` observations, and it is dropped as soon as that can no longer happen. `min_eval_true` comes from a binomial test with `p0` and `alpha`.
 
 With the defaults (`max_observations` 500, `p0` 0.9, `alpha` 0.05), a pair has to hold 439 times before it becomes a rule. A smaller `max_observations` lowers that number (50: 41 times) but tests each pair on fewer observations.
 
-Every log that takes part checks every rule. A forward rule waits up to `hypothesis_max_delta_time` seconds after A for B; a backward rule looks back that far when A comes. Each rule keeps its last `max_observations` checks and alerts when they hold more misses than training allows; after an alert, its window starts again. With the defaults, a single missing event does not alert: every rule allows at least the misses the binomial test allows (61 of 500), and one whose hit rate in training was below `p0` allows more. With `process()`, the logs used for training are checked as well; a rule learned from a log is checked from the next log on.
+Every log that takes part checks every rule. A forward rule waits up to `max_dtime` seconds after A for B; a backward rule looks back that far when A comes. Each rule keeps its last `max_observations` checks and alerts when they hold more misses than training allows; after an alert, its window starts again. With the defaults, a single missing event does not alert: every rule allows at least the misses the binomial test allows (61 of 500), and one whose hit rate in training was below `p0` allows more. With `process()`, the logs used for training are checked as well; a rule learned from a log is checked from the next log on.
 
 Time is the log time from the parser's `Time` header variable, in whole seconds, not the clock: a missing B is noticed on the first log after its window, so nothing is reported while no log arrives. Logs without a readable `Time` are skipped.
 
@@ -71,16 +71,16 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
 
     | Field | Type | Default | Scope | Description |
     |---|---|---|---|---|
-    | `hypothesis_max_delta_time` | number | 5.0 | specific | Seconds of log time within which the second event of a pair must follow (or precede) the first. |
+    | `max_dtime` | number | 5.0 | specific | Seconds of log time within which the second event of a pair must follow (or precede) the first. |
     | `max_hypotheses` | integer | 1000 | specific | No new hypotheses are made while this many are open; checked once per log, so one log can add up to candidates_size more. |
-    | `generation_probability` | number | 1.0 | specific | Probability that a log is kept as a candidate to pair later logs with. |
+    | `generation_prob` | number | 1.0 | specific | Probability that a log is kept as a candidate to pair later logs with. |
     | `generation_factor` | number | 1.0 | specific | Probability that a log is paired with all current candidates into new hypotheses. |
     | `candidates_size` | integer | 10 | specific | Candidates kept at most. |
     | `max_observations` | integer | 500 | specific | Observations a hypothesis is tested on before it becomes a rule or is dropped, and the number of recent checks a rule is judged on. At most 1000; larger values can overflow the binomial test. |
     | `p0` | number | 0.9 | specific | Share of observations in which a pair must hold to become a rule (binomial test). |
     | `alpha` | number | 0.05 | specific | Significance level of the binomial test. |
-    | `hypotheses_eval_delta_time` | number | 120.0 | specific | Seconds of log time between the rounds that drop hypotheses no longer observed. |
-    | `delta_time_to_discard_hypothesis` | number | 180.0 | specific | Seconds of log time without observations after which a hypothesis is dropped. Must be >= hypotheses_eval_delta_time. |
+    | `eval_dtime` | number | 120.0 | specific | Seconds of log time between the rounds that drop hypotheses no longer observed. |
+    | `dtime_discard` | number | 180.0 | specific | Seconds of log time without observations after which a hypothesis is dropped. Must be >= eval_dtime. |
     | `seed` | integer | 0 | specific | Seed for the random hypothesis generation; the same seed and input give the same rules. |
     | `start_id` | integer | 10 | shared | Number used to start the unique ID generator. |
     | `data_use_training` | integer, null | None | shared | Number of logs used for training. None skips training. |

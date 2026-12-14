@@ -122,17 +122,17 @@ class TestEventCorrelationDetectorConfig:
     def test_defaults_are_the_aminer_defaults(self):
         config = EventCorrelationDetectorConfig()
         assert config.method_type == "event_correlation_detector"
-        assert config.hypothesis_max_delta_time == 5.0
+        assert config.max_dtime == 5.0
         assert (config.max_hypotheses, config.candidates_size) == (1000, 10)
-        assert (config.generation_probability, config.generation_factor) == (1.0, 1.0)
+        assert (config.generation_prob, config.generation_factor) == (1.0, 1.0)
         assert (config.max_observations, config.p0, config.alpha) == (500, 0.9, 0.05)
-        assert (config.hypotheses_eval_delta_time, config.delta_time_to_discard_hypothesis) == (120.0, 180.0)
+        assert (config.eval_dtime, config.dtime_discard) == (120.0, 180.0)
         assert config.seed == 0
 
     @pytest.mark.parametrize("params", [
         {"p0": 1.5}, {"alpha": -0.1}, {"generation_factor": 2.0}, {"max_observations": 0},
-        {"max_observations": 1001}, {"hypothesis_max_delta_time": 0.0},
-        {"delta_time_to_discard_hypothesis": 60.0},  # below hypotheses_eval_delta_time
+        {"max_observations": 1001}, {"max_dtime": 0.0},
+        {"dtime_discard": 60.0},  # below eval_dtime
     ])
     def test_invalid_values_are_rejected(self, params):
         with pytest.raises(ValidationError):
@@ -166,7 +166,7 @@ class TestEventCorrelationDetectorTraining:
 
     def test_same_seed_gives_same_rules(self):
         lines, _ = _ring(5, 30, 2)
-        params = {**STRICT, "generation_probability": 0.5, "generation_factor": 0.3}
+        params = {**STRICT, "generation_prob": 0.5, "generation_factor": 0.3}
         rules = []
         for seed in (0, 0, 1):
             detector = _detector(training=len(lines), **{**params, "seed": seed})
@@ -188,8 +188,8 @@ class TestEventCorrelationDetectorTraining:
 
     def test_idle_hypothesis_is_discarded(self):
         """With max_hypotheses 1, the pair 3/4 is only learned once the
-        backward hypothesis about 1 and 2 (seed 1), idle for
-        delta_time_to_discard_hypothesis, is dropped."""
+        backward hypothesis about 1 and 2 (seed 1), idle for dtime_discard, is
+        dropped."""
         first, time = _pairs(3)
         second, _ = _pairs(20, start=time + 300, events=(3, 4))
         detector = _detector(training=len(first + second), max_hypotheses=1, seed=1, **STRICT)
@@ -323,7 +323,7 @@ class TestEventCorrelationDetectorAMinerParity:
             6, 10, 5, STRICT, RING_RULES, {68: {"EventID 2 -> EventID 3", "EventID 3 <- EventID 4"}},
             id="neighbours",
         ),
-        pytest.param(5, 30, 2, {**STRICT, "generation_probability": 0.5, "generation_factor": 0.3}, {
+        pytest.param(5, 30, 2, {**STRICT, "generation_prob": 0.5, "generation_factor": 0.3}, {
             ("back", 1, 4, 5), ("back", 1, 5, 5), ("back", 2, 1, 5), ("back", 2, 5, 5),
             ("back", 4, 2, 5), ("back", 4, 3, 5), ("back", 5, 3, 5), ("back", 5, 4, 5),
             ("forward", 1, 2, 5), ("forward", 1, 3, 5), ("forward", 2, 3, 5), ("forward", 2, 4, 5),

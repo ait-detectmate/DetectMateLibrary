@@ -46,8 +46,8 @@ def _describe(event: Event) -> str:
 
 
 class _Pair:
-    """A hypothesis or rule: within ``hypothesis_max_delta_time`` of each
-    ``trigger``, ``implied`` follows it (forward) or precedes it (backward).
+    """A hypothesis or rule: within ``max_dtime`` of each ``trigger``,
+    ``implied`` follows it (forward) or precedes it (backward).
 
     AMiner's ``Implication``.
     """
@@ -125,7 +125,7 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
     method_type: str = Field(
         default="event_correlation_detector", description="Indicates what type of method it is."
     )
-    hypothesis_max_delta_time: float = Field(
+    max_dtime: float = Field(
         default=5.0,
         ge=0.01,
         description=(
@@ -141,7 +141,7 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
             "so one log can add up to candidates_size more."
         ),
     )
-    generation_probability: float = Field(
+    generation_prob: float = Field(
         default=1.0,
         ge=0,
         le=1,
@@ -171,17 +171,17 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
         description="Share of observations in which a pair must hold to become a rule (binomial test).",
     )
     alpha: float = Field(default=0.05, ge=0, le=1, description="Significance level of the binomial test.")
-    hypotheses_eval_delta_time: float = Field(
+    eval_dtime: float = Field(
         default=120.0,
         ge=0.01,
         description="Seconds of log time between the rounds that drop hypotheses no longer observed.",
     )
-    delta_time_to_discard_hypothesis: float = Field(
+    dtime_discard: float = Field(
         default=180.0,
         ge=0.01,
         description=(
             "Seconds of log time without observations after which a hypothesis is dropped. "
-            "Must be >= hypotheses_eval_delta_time."
+            "Must be >= eval_dtime."
         ),
     )
     seed: int = Field(
@@ -191,8 +191,8 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
 
     @model_validator(mode="after")
     def _validate_discard_time(self) -> "EventCorrelationDetectorConfig":
-        if self.delta_time_to_discard_hypothesis < self.hypotheses_eval_delta_time:
-            raise ValueError("delta_time_to_discard_hypothesis must be >= hypotheses_eval_delta_time")
+        if self.dtime_discard < self.eval_dtime:
+            raise ValueError("dtime_discard must be >= eval_dtime")
         return self
 
 
@@ -301,7 +301,7 @@ class EventCorrelationDetector(TrackerDetector):
         oldest open stamp can resolve, so stamps that ran out are
         expired first (AMiner resolves first).
         """
-        oldest = time - self.config.hypothesis_max_delta_time
+        oldest = time - self.config.max_dtime
         stamp_on, resolve_on = (
             (pairs.by_trigger, pairs.by_implied) if pairs.forward else (pairs.by_implied, pairs.by_trigger)
         )
@@ -385,16 +385,15 @@ class EventCorrelationDetector(TrackerDetector):
             self._open += 1
 
     def _discard_idle(self, time: int) -> None:
-        """Drop idle hypotheses, once every hypotheses_eval_delta_time.
+        """Drop idle hypotheses, once every eval_dtime.
 
-        Idle for delta_time_to_discard_hypothesis means: a backward
-        hypothesis whose trigger was not seen, a forward one that was not
-        observed.
+        Idle for dtime_discard means: a backward hypothesis whose trigger
+        was not seen, a forward one that was not observed.
         """
-        if time < self._last_discard + self.config.hypotheses_eval_delta_time:
+        if time < self._last_discard + self.config.eval_dtime:
             return
         self._last_discard = time
-        limit = time - self.config.delta_time_to_discard_hypothesis
+        limit = time - self.config.dtime_discard
         for pairs in self._hypotheses.values():
             for hypothesis in list(pairs):
                 seen = hypothesis.last_observed if pairs.forward else self._last_seen[hypothesis.trigger]
@@ -415,10 +414,10 @@ class EventCorrelationDetector(TrackerDetector):
             self._watch(self._hypotheses[forward], event, time, self._observe_hypothesis)
         self._generate(event, time)
         self._discard_idle(time)
-        while self._candidates and self._candidates[0][1] < time - self.config.hypothesis_max_delta_time:
+        while self._candidates and self._candidates[0][1] < time - self.config.max_dtime:
             self._candidates.popleft()
         draw = self._random.uniform(0.0, 1.0)
-        if len(self._candidates) < self.config.candidates_size and draw < self.config.generation_probability:
+        if len(self._candidates) < self.config.candidates_size and draw < self.config.generation_prob:
             self._candidates.append((event, time))
 
     def detect(self, input_: ParserSchema, output_: DetectorSchema) -> bool:  # type: ignore
