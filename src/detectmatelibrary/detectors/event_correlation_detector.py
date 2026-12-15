@@ -25,7 +25,7 @@ from typing_extensions import override
 Event = Tuple[Any, ...]
 # A saved rule: max_observations, min_eval_true and the max_dtime it was learned with.
 StoredRule = Tuple[int, int, float]
-StoredRules = Dict[Tuple[bool, Event, Event], StoredRule]
+StoredRules = Dict[Tuple[bool, Event, Event], List[StoredRule]]
 
 HIT, MISS = 1, 0
 
@@ -91,34 +91,20 @@ def _has_events(events: EventsConfig | Dict[str, Any]) -> bool:
     return bool(events)
 
 
-def _allowed_misses(rule: StoredRule) -> int:
-    max_observations, threshold, _ = rule
-    return max_observations - threshold
-
-
-def _merged(saved: Optional[StoredRule], rule: StoredRule) -> StoredRule:
-    """A pair saved twice keeps the more tolerant threshold and the longer
-    window."""
-    if saved is None:
-        return rule
-    max_observations, threshold, _ = max(saved, rule, key=_allowed_misses)
-    return max_observations, threshold, max(saved[2], rule[2])
-
-
 def _stored_rules(keys: Iterable[Any]) -> StoredRules:
-    """The saved rules, one per pair."""
+    """The saved rules of each pair; a federation can save a pair twice."""
     stored: StoredRules = {}
     for key in sorted(str(key) for key in keys):
         direction, trigger, implied, max_observations, threshold, max_dtime = json.loads(key)
         pair = (direction == "forward", _event(trigger), _event(implied))
-        stored[pair] = _merged(stored.get(pair), (max_observations, threshold, max_dtime))
+        stored.setdefault(pair, []).append((max_observations, threshold, max_dtime))
     return stored
 
 
 def _longer_window(stored: StoredRules, max_dtime: float) -> Optional[float]:
     """The longest max_dtime the saved rules were learned with, if it is longer
     than max_dtime."""
-    longest = max((window for _, _, window in stored.values()), default=0.0)
+    longest = max((window for _, _, window in chain.from_iterable(stored.values())), default=0.0)
     return longest if longest > max_dtime else None
 
 
@@ -133,6 +119,10 @@ class Pair(ABC):
 
     Forward: `implied` follows each `trigger` within max_dtime seconds.
     Backward: `implied` precedes each `trigger` within max_dtime seconds.
+
+    A stamp is the time of a log that waits for its partner. `stamps`
+    keeps them oldest first; a stamp whose partner came is None until it
+    leaves the queue.
     """
 
     def __init__(
@@ -357,11 +347,18 @@ class Rules:
         self._broken: List[Tuple[Rule, str]] = []
 
     def load(self, stored: StoredRules) -> None:
-        """Replace the rules with the stored ones, with empty windows."""
+        """Replace the rules with the stored ones, with empty windows.
+
+        A pair saved twice keeps its more tolerant rule.
+        """
         self.forward_rules = Pairs(True)
         self.backward_rules = Pairs(False)
-        for (forward, trigger, implied), (max_observations, threshold, _) in stored.items():
-            self._of(forward).add(Rule(forward, trigger, implied, max_observations, threshold))
+        for (forward, trigger, implied), saved in stored.items():
+            rules = [
+                Rule(forward, trigger, implied, max_observations, threshold)
+                for max_observations, threshold, _ in saved
+            ]
+            self._of(forward).add(max(rules, key=Rule.allowed_misses))
         self._waiting = []
 
     def add(self, rule: Rule) -> None:
