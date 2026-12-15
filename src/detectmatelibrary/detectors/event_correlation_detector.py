@@ -23,18 +23,26 @@ Event = Tuple[Any, ...]
 HIT, MISS = 1, 0
 
 
+def _probability_of_misses(misses: int, observations: int, p0: float) -> float:
+    """Probability of exactly `misses` misses in `observations` tries.
+
+    Each try is a hit with probability p0.
+    """
+    hits = observations - misses
+    miss_rate = 1 - p0
+    return math.comb(observations, misses) * miss_rate ** misses * p0 ** hits
+
+
 @lru_cache(maxsize=1024)
 def min_eval_true(max_observations: int, p0: float, alpha: float) -> int:
-    """Fewest hits out of ``max_observations`` that keep a pair holding with
-    probability ``p0`` at significance level ``alpha``.
+    """Fewest hits out of max_observations that pass the binomial test.
 
-    Sums the binomial distribution of misses as AMiner's
-    ``get_min_eval_true`` does, in the same order, so both give the same
-    number.
+    A pair that holds with probability p0 gets at least this many hits
+    with probability above 1 - alpha.
     """
     total = 0.0
     for misses in range(max_observations + 1):
-        total += math.comb(max_observations, misses) * (1 - p0) ** misses * p0 ** (max_observations - misses)
+        total += _probability_of_misses(misses, max_observations, p0)
         if total > 1 - alpha:
             return max_observations - misses
     return max_observations
