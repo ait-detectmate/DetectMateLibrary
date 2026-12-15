@@ -15,8 +15,14 @@ This module tests the EventCorrelationDetector implementation including:
 - End-to-end regression on audit.log, also federated and through a binary
 """
 from detectmatelibrary.detectors.event_correlation_detector import (
+    HIT,
+    MISS,
     EventCorrelationDetector,
     EventCorrelationDetectorConfig,
+    Hypothesis,
+    PairStatus,
+    Rule,
+    Rules,
     min_eval_true,
 )
 from detectmatelibrary.helper.from_to import From
@@ -138,7 +144,7 @@ class TestEventCorrelationDetectorConfig:
         assert config.seed == 0
 
     @pytest.mark.parametrize("params", [
-        {"p0": 1.5}, {"alpha": -0.1}, {"generation_factor": 2.0}, {"max_observations": 0},
+        {"p0": 1.5}, {"alpha": -0.1}, {"generation_factor": 2.0}, {"max_observations": 1},
         {"max_observations": 1001}, {"max_dtime": 0.0},
         {"dtime_discard": 60.0},  # below eval_dtime
     ])
@@ -187,6 +193,51 @@ class TestMinEvalTrue:
     def test_matches_aminer(self, max_observations, p0, alpha, expected):
         """AMiner 0933064 get_min_eval_true gives the same values."""
         assert min_eval_true(max_observations, p0, alpha) == expected
+
+
+class TestHypothesis:
+    """When a hypothesis is stable, unstable or not decided yet."""
+
+    def test_stable_once_it_has_enough_hits(self):
+        hypothesis = Hypothesis(True, (1,), (2,), max_observations=5, min_eval_true=5, time=0)
+        statuses = [hypothesis.observe(HIT, time) for time in range(1, 5)]
+        assert statuses == [PairStatus.NOTDECIDED] * 3 + [PairStatus.STABLE]
+
+    def test_unstable_once_enough_hits_are_out_of_reach(self):
+        hypothesis = Hypothesis(True, (1,), (2,), max_observations=5, min_eval_true=5, time=0)
+        assert hypothesis.observe(MISS, 1) is PairStatus.UNSTABLE
+
+    def test_not_decided_while_both_are_possible(self):
+        hypothesis = Hypothesis(True, (1,), (2,), max_observations=10, min_eval_true=7, time=0)
+        hypothesis.observe(HIT, 1)
+        assert hypothesis.observe(MISS, 2) is PairStatus.NOTDECIDED
+        assert hypothesis.active
+
+    def test_status_stays_after_the_last_observation(self):
+        hypothesis = Hypothesis(True, (1,), (2,), max_observations=2, min_eval_true=2, time=0)
+        assert hypothesis.observe(HIT, 1) is PairStatus.STABLE
+        assert hypothesis.observe(MISS, 2) is PairStatus.STABLE
+        assert (hypothesis.hits, hypothesis.observations) == (2, 2)
+
+
+class TestRule:
+    """When a rule is broken."""
+
+    def test_broken_only_beyond_the_allowed_misses(self):
+        rule = Rule(True, (1,), (2,), max_observations=10, min_eval_true=7)
+        rule.results.extend([MISS] * 3)
+        assert not rule.is_broken()
+        rule.results.append(MISS)
+        assert rule.is_broken()
+        assert rule.counts() == "expected 7/10, observed 0/4"
+
+    def test_window_starts_again_after_an_alert(self):
+        """After an alert, the rule needs as many misses again."""
+        rules = Rules()
+        rules.add(Rule(True, (1,), (2,), max_observations=10, min_eval_true=7))
+        rules.release()
+        alerts = [bool(rules.check((1,), time, max_dtime=5)) for time in range(0, 60, 10)]
+        assert alerts == [False, False, False, False, True, False]
 
 
 class TestEventCorrelationDetectorTraining:

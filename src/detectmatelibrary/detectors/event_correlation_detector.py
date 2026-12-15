@@ -7,6 +7,7 @@ from detectmatelibrary.tools.logging import logger
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
+from enum import Enum
 from functools import lru_cache
 from typing import Any, Callable, Deque, Dict, Generic, Iterator, List, Optional, Tuple, TypeVar
 import json
@@ -18,6 +19,8 @@ from typing_extensions import override
 
 # An event is a log's eventID, followed by (name, value) pairs of its configured variables.
 Event = Tuple[Any, ...]
+
+HIT, MISS = 1, 0
 
 
 @lru_cache(maxsize=1024)
@@ -46,6 +49,12 @@ def _describe(event: Event) -> str:
     """``EventID 3``, or ``EventID 3 (user=alice)`` with variables."""
     variables = ", ".join(f"{name}={value}" for name, value in event[1:])
     return f"EventID {event[0]}" + (f" ({variables})" if variables else "")
+
+
+class PairStatus(Enum):
+    NOTDECIDED = 0
+    STABLE = 1
+    UNSTABLE = 2
 
 
 class Pair(ABC):
@@ -117,26 +126,38 @@ class Hypothesis(Pair):
         self.hits = 1
         self.observations = 1
         self.last_observed = time
-        self.stable = 0  # 1 holds, -1 never will, 0 not decided yet
+        self.pair_status = PairStatus.NOTDECIDED
         self.listed = True
 
     @property
     def active(self) -> bool:
-        return self.stable == 0
+        return self.pair_status is PairStatus.NOTDECIDED
 
-    def observe(self, result: int, time: int) -> int:
-        """Count one observation and return the stability."""
+    def observations_done(self) -> bool:
+        return self.observations >= self.max_observations
+
+    def is_stable(self) -> bool:
+        return self.hits >= self.min_eval_true
+
+    def is_unstable(self) -> bool:
+        return self.observations - self.hits > self.allowed_misses()
+
+    def observe(self, result: int, time: int) -> PairStatus:
+        """Count one observation and return the status."""
         self.last_observed = time
-        if self.observations < self.max_observations:
+
+        if not self.observations_done():
             self.observations += 1
             self.hits += result
-        if self.hits >= self.min_eval_true:
-            self.stable = 1
-        elif self.observations - self.hits > self.allowed_misses():
-            self.stable = -1
-        else:
-            self.stable = 0
-        return self.stable
+
+            if self.is_stable():
+                self.pair_status = PairStatus.STABLE
+            elif self.is_unstable():
+                self.pair_status = PairStatus.UNSTABLE
+            else:
+                self.pair_status = PairStatus.NOTDECIDED
+
+        return self.pair_status
 
     def to_rule(self, p0: float, alpha: float) -> Rule:
         """The rule made from this hypothesis.
@@ -204,16 +225,16 @@ class Pairs(Generic[P]):
                 break
             self.queue.popleft()
             if pair.stamps and pair.stamps.popleft() is not None and self.forward:
-                on_result(pair, 0, time)
+                on_result(pair, MISS, time)
         for pair in list(resolve_on.get(event, ())):
             if not pair.active:
                 continue
             first = next((i for i, stamp in enumerate(pair.stamps) if stamp is not None), None)
             if first is not None and pair.stamps[first] >= oldest:  # type: ignore[operator]
                 pair.stamps[first] = None
-                on_result(pair, 1, time)
+                on_result(pair, HIT, time)
             elif not self.forward:
-                on_result(pair, 0, time)
+                on_result(pair, MISS, time)
 
 
 class Rules:
@@ -258,9 +279,7 @@ class Rules:
 
     def _check_rule(self, rule: Rule, result: int, time: int) -> None:
         rule.results.append(result)
-        if result:
-            return  # only a miss can break a rule
-        if rule.is_broken():
+        if result == MISS and rule.is_broken():
             self._broken.append((rule, rule.counts()))
             rule.results.clear()
 
@@ -339,8 +358,8 @@ class HypothesisManager:
         hypothesis.listed = False
 
     def _observe(self, hypothesis: Hypothesis, result: int, time: int) -> None:
-        stability = hypothesis.observe(result, time)
-        if result and stability == 1:
+        status = hypothesis.observe(result, time)
+        if result == HIT and status is PairStatus.STABLE:
             rule = hypothesis.to_rule(self.p0, self.alpha)
             hypothesis.stamps.clear()
             self._drop(hypothesis)
@@ -348,7 +367,7 @@ class HypothesisManager:
             if not self._rules.has(rule.forward, rule.trigger, rule.implied):
                 self._rules.add(rule)
                 self._learned.append(rule)
-        elif not result and stability == -1 and hypothesis.listed:
+        elif result == MISS and status is PairStatus.UNSTABLE and hypothesis.listed:
             self._drop(hypothesis)
 
     def _generate(self, event: Event, time: int) -> None:
@@ -426,12 +445,12 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
     candidates_size: int = Field(default=10, ge=1, description="Candidates kept at most.")
     max_observations: int = Field(
         default=500,
-        ge=1,
+        ge=2,
         le=1000,
         description=(
             "Observations a hypothesis is tested on before it becomes a rule or is dropped, "
-            "and the number of recent checks a rule is judged on. At most 1000; larger values "
-            "can overflow the binomial test."
+            "and the number of recent checks a rule is judged on. At least 2 and at most 1000; "
+            "larger values can overflow the binomial test."
         ),
     )
     p0: float = Field(

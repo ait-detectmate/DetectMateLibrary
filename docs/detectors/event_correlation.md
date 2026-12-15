@@ -76,7 +76,7 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     | `generation_prob` | number | 1.0 | specific | Probability that a log is kept as a candidate to pair later logs with. |
     | `generation_factor` | number | 1.0 | specific | Probability that a log is paired with all current candidates into new hypotheses. |
     | `candidates_size` | integer | 10 | specific | Candidates kept at most. |
-    | `max_observations` | integer | 500 | specific | Observations a hypothesis is tested on before it becomes a rule or is dropped, and the number of recent checks a rule is judged on. At most 1000; larger values can overflow the binomial test. |
+    | `max_observations` | integer | 500 | specific | Observations a hypothesis is tested on before it becomes a rule or is dropped, and the number of recent checks a rule is judged on. At least 2 and at most 1000; larger values can overflow the binomial test. |
     | `p0` | number | 0.9 | specific | Share of observations in which a pair must hold to become a rule (binomial test). |
     | `alpha` | number | 0.05 | specific | Significance level of the binomial test. |
     | `eval_dtime` | number | 120.0 | specific | Seconds of log time between the rounds that drop hypotheses no longer observed. |
