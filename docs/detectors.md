@@ -143,7 +143,7 @@ reference below explains the blocks those files use.
 `data_use_configure` therefore uses that block even if `auto_config` is left out. The
 example configurations set `auto_config: false` anyway, to make this explicit. If
 `auto_config` is `True` *and* `data_use_configure` is set, the configure phase replaces the
-`events` block with its own selection.
+`events` block with its own selection; the Event Correlation Detector keeps it.
 
 When `auto_config` is set to `False`, the detector expects an explicit `events` or `global` block that specifies exactly which variables to monitor. `events` refers to event-specific variables while `global` refers to variables that are not bound to events (`header_variables` can but don't have to be event bound):
 
@@ -345,7 +345,8 @@ blocks:
   every run.
 
 The configure phase writes its results into the top-level `events` block (and,
-for `EventSequenceDetector`, into `fixed_window_size`) and then sets
+for `EventSequenceDetector`, into `fixed_window_size`; `EventCorrelationDetector`
+writes only the parameters left at `null`) and then sets
 `auto_config` to `False`. It never modifies either input block, so a config can
 be rerun with `auto_config: False` and reproduce the same detector.
 
