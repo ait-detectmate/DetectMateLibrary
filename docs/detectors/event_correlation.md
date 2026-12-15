@@ -1,6 +1,6 @@
 # Event Correlation Detector [[Code](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/src/detectmatelibrary/detectors/event_correlation_detector.py)]
 
-The Event Correlation Detector learns which events belong together in time, as rules like "event B follows event A within a few seconds" or "event B precedes event A", and raises alerts when a rule stops holding. It is useful to notice broken workflows, for example a login without its session or a job start without its end. It is a port of the AMiner EventCorrelationDetector.
+The Event Correlation Detector learns which events belong together in time, as rules like "event B follows event A within a few seconds" or "event B precedes event A", and raises alerts when a rule stops holding. It is useful to notice broken workflows, for example a login without its session or a job start without its end.
 
 ## In/out
 
@@ -31,7 +31,7 @@ The hypotheses are random: `seed` makes runs reproducible, as the same seed and 
 
 Without `events`, the event of a log is its event ID. With `events`, only the configured event IDs take part, and the event is the event ID together with the values of its configured variables, so rules are learned per value (for example per user); a variable missing from a log is left out.
 
-Only the rules are saved (`persist`, `export_state`) and federated; when two detectors learned the same rule with different thresholds, federation keeps the more tolerant one. After a restart the rules stay; hypotheses, pending checks and the rule windows start empty, as in the AMiner.
+Only the rules are saved (`persist`, `export_state`) and federated; when two detectors learned the same rule with different thresholds, federation keeps the more tolerant one. After a restart the rules stay; hypotheses, pending checks and the rule windows start empty.
 
 ## Example
 

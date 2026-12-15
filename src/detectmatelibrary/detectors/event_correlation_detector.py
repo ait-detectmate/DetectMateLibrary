@@ -306,9 +306,9 @@ class Pairs(PairIndex[P]):
 
 
 class Rules:
-    """The rules of both directions, as Pairs.
+    """The learned rules of both directions.
 
-    A rule learned from a log waits: it is checked from the next log on.
+    A rule learned from a log is checked from the next log on.
     """
 
     def __init__(self) -> None:
@@ -339,8 +339,7 @@ class Rules:
         self._waiting = []
 
     def check(self, event: Event, time: int, max_dtime: float) -> List[Tuple[Rule, str]]:
-        """Check the rules with one log; returns the broken rules with their
-        counts."""
+        """Check the rules with one log and return the broken ones."""
         self._broken = []
         self.forward_rules.watch(event, time, max_dtime, self._check_rule)
         self.backward_rules.watch(event, time, max_dtime, self._check_rule)
@@ -655,13 +654,7 @@ def _alert_details(broken: List[Tuple[Rule, str]]) -> Dict[str, str]:
 
 
 class EventCorrelationDetector(TrackerDetector):
-    """Learn rules "event B follows (or precedes) event A within a few seconds"
-    and report rules that stop holding. Port of AMiner's
-    EventCorrelationDetector.
-
-    The detector reads the logs, saves the rules and reports the broken
-    ones; HypothesisManager learns and checks the rules.
-    """
+    """Detects events that stop following or preceding each other."""
 
     def __init__(
         self,
