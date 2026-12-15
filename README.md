@@ -23,6 +23,7 @@ pip install detectmatelibrary
 We welcome patches and other contributions. The GitHub workflow explains how to get started.
 
 - [GitHub Workflow](https://ait-detectmate.github.io/DetectMateLibrary/latest/contribution/)
+- [DetectMateWorkspace](https://github.com/ait-detectmate/DetectMateWorkspace): the DetectMate repos are tested together there
 
 If you find a bug, please open an issue. [GitHub Issues](https://github.com/ait-detectmate/DetectMateLibrary/issues)
 
