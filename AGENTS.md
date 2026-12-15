@@ -241,7 +241,7 @@ def set_configuration(self) -> None:
     self.config.auto_config = False
 ```
 
-(`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection.)
+(`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection; `EventCorrelationDetector` writes `max_dtime`, `max_observations` and `dtime_discard` instead, only where they are `None`.)
 
 Every other field — `persist`, `auto_config_params`, any detector-specific param — is operator input and is left untouched by construction, since nothing here reassigns `self.config`. Rebuilding the config wholesale is what used to drop `persist` (and everything else) silently.
 

@@ -574,7 +574,38 @@ class TestEventCorrelationDetectorAutoConfig:
             for _ in range(81):
                 detector.process(_log(1, ""))
         assert _settings(detector) == (None, None, None)
-        assert sum("keeping the defaults" in message for message in caplog.messages) == 1
+        assert sum("comes often enough for a rule" in message for message in caplog.messages) == 1
+
+    def test_configure_phase_without_logs_keeps_the_defaults(self, caplog):
+        detector = _auto_detector()
+        with caplog.at_level(logging.WARNING):
+            detector.set_configuration()
+        assert _settings(detector) == (None, None, None)
+        assert sum("comes often enough for a rule" in message for message in caplog.messages) == 1
+
+    def test_configure_phase_without_training_keeps_the_defaults(self, caplog):
+        detector = _auto_detector(use_config_data_as_training=False)
+        lines, time = _slow_pairs()
+        with caplog.at_level(logging.WARNING):
+            _run(detector, lines + [(1, time)])
+        assert _settings(detector) == (None, None, None)
+        assert sum("no training logs" in message for message in caplog.messages) == 1
+
+    def test_configure_phase_without_follow_ups_keeps_the_default_window(self, caplog):
+        detector = _auto_detector()
+        lines, time = _ring(1, 80, 10)
+        with caplog.at_level(logging.WARNING):
+            _run(detector, lines + [(1, time)])
+        assert detector.config.max_dtime is None
+        assert sum("follow each other often enough" in message for message in caplog.messages) == 1
+
+    def test_configure_phase_without_frequent_events_keeps_the_defaults(self, caplog):
+        detector = _auto_detector()
+        lines, time = _ring(20, 4, 1)
+        with caplog.at_level(logging.WARNING):
+            _run(detector, lines + [(1, time)])
+        assert _settings(detector) == (None, 10, None)
+        assert sum("comes often enough for a rule" in message for message in caplog.messages) == 1
 
     def test_short_training_is_reported(self, caplog):
         detector = _detector(auto_config=True, data_use_configure=20)

@@ -898,8 +898,8 @@ class ConfigurePhase:
         kept = [setting for setting in self._unset_settings() if setting not in picked]
         if kept:
             logger.warning(
-                f"[{self.name}] auto_config found no event in the configure logs that comes "
-                f"often enough for a rule; keeping the defaults of {', '.join(kept)}."
+                f"[{self.name}] auto_config {self._why_kept(kept)}; "
+                f"keeping the defaults of {', '.join(kept)}."
             )
 
         if picked.get("max_observations") == MIN_OBSERVATIONS:
@@ -911,6 +911,13 @@ class ConfigurePhase:
         if picked:
             values = ", ".join(f"{setting}={value}" for setting, value in picked.items())
             logger.debug(f"[{self.name}] auto_config picked {values}.")
+
+    def _why_kept(self, kept: List[str]) -> str:
+        if self._timing.counts and not training_scale(self.config, self._timing.logs):
+            return "has no training logs to pick the settings for"
+        if kept == ["max_dtime"]:
+            return "found no events that follow each other often enough"
+        return "found no event in the configure logs that comes often enough for a rule"
 
 
 def _rule_key(rule: Rule, max_dtime: float) -> str:

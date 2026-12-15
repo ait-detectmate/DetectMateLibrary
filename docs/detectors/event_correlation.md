@@ -31,9 +31,9 @@ Only the rules are saved (`persist`, `export_state`) and federated, each with th
 
 ### Auto configuration
 
-With `auto_config: True` and a configure phase (`data_use_configure`), the detector measures the configure logs and sets the parameters left at `null`. `max_dtime` holds 99.9 % of the delays between events that belong together, at most `auto_config_params.max_dtime_limit`. `max_observations` is the largest value up to 500 whose `min_eval_true` a typical event reaches within half the training, at least 10. `dtime_discard` is twice the longest pause of a frequent event, at least `eval_dtime`.
+With `auto_config: True` and a configure phase (`data_use_configure`), the detector sets the parameters left at `null` from its logs; a parameter it cannot measure keeps its default, with a warning. `max_dtime` holds 99.9 % of the delays between events that belong together, at most `auto_config_params.max_dtime_limit`. `max_observations` is the largest value up to 500 whose `min_eval_true` a typical event reaches within half the training, at least 10. `dtime_discard` is twice the longest pause of a frequent event, at least `eval_dtime`.
 
-Without a configure phase, `null` means 5 s, 500 and 180 s, and a pair has to hold 439 times to become a rule. `p0`, `alpha` and `events` stay your choice; with `p0: 1.0`, a single missing event alerts.
+Without a configure phase, `null` means 5 s, 500 and 180 s, and a pair has to hold 439 times to become a rule. `p0`, `alpha` and `events` stay your choice.
 
 ```yaml title="Configuration"
 detectors:
