@@ -9,6 +9,7 @@ from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
+from itertools import chain
 from typing import Any, Callable, Deque, Dict, Generic, Iterator, List, Optional, Tuple, TypeVar
 import json
 import math
@@ -87,6 +88,10 @@ class Pair(ABC):
     @abstractmethod
     def active(self) -> bool:
         """Whether new logs stamp and resolve the pair."""
+
+    @property
+    def direction(self) -> str:
+        return "forward" if self.forward else "back"
 
     def allowed_misses(self) -> int:
         return self.max_observations - self.min_eval_true
@@ -196,10 +201,8 @@ class Pairs(Generic[P]):
         self.by_implied.setdefault(pair.implied, []).append(pair)
 
     def remove(self, pair: P) -> None:
-        for index, event in ((self.by_trigger, pair.trigger), (self.by_implied, pair.implied)):
-            index[event].remove(pair)
-            if not index[event]:
-                del index[event]
+        self._unindex(self.by_trigger, pair.trigger, pair)
+        self._unindex(self.by_implied, pair.implied, pair)
 
     def has(self, trigger: Event, implied: Event) -> bool:
         return any(pair.implied == implied for pair in self.by_trigger.get(trigger, ()))
@@ -244,6 +247,11 @@ class Pairs(Generic[P]):
             elif not self.forward:
                 on_result(pair, MISS, time)
 
+    def _unindex(self, index: Dict[Event, List[P]], event: Event, pair: P) -> None:
+        index[event].remove(pair)
+        if not index[event]:
+            del index[event]
+
 
 class Rules:
     """The rules of both directions, as Pairs.
@@ -252,25 +260,27 @@ class Rules:
     """
 
     def __init__(self) -> None:
-        self._pairs: Dict[bool, Pairs[Rule]] = {True: Pairs(True), False: Pairs(False)}
+        self.forward_rules: Pairs[Rule] = Pairs(True)
+        self.backward_rules: Pairs[Rule] = Pairs(False)
         self._waiting: List[Rule] = []
         self._broken: List[Tuple[Rule, str]] = []
 
     def load(self, stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]]) -> None:
         """Replace the rules: (forward, trigger, implied) -> (max_observations,
         min_eval_true), with empty windows."""
-        self._pairs = {True: Pairs(True), False: Pairs(False)}
+        self.forward_rules = Pairs(True)
+        self.backward_rules = Pairs(False)
         for (forward, trigger, implied), (n, k) in stored.items():
-            self._pairs[forward].add(Rule(forward, trigger, implied, n, k))
+            self._of(forward).add(Rule(forward, trigger, implied, n, k))
         self._waiting = []
 
     def add(self, rule: Rule) -> None:
         rule.waiting = True
         self._waiting.append(rule)
-        self._pairs[rule.forward].add(rule)
+        self._of(rule.forward).add(rule)
 
     def has(self, forward: bool, trigger: Event, implied: Event) -> bool:
-        return self._pairs[forward].has(trigger, implied)
+        return self._of(forward).has(trigger, implied)
 
     def release(self) -> None:
         for rule in self._waiting:
@@ -281,8 +291,8 @@ class Rules:
         """Check the rules with one log; returns the broken rules with their
         counts."""
         self._broken = []
-        for forward in (True, False):
-            self._pairs[forward].watch(event, time, max_dtime, self._check_rule)
+        self.forward_rules.watch(event, time, max_dtime, self._check_rule)
+        self.backward_rules.watch(event, time, max_dtime, self._check_rule)
         return self._broken
 
     def _check_rule(self, rule: Rule, result: int, time: int) -> None:
@@ -292,7 +302,10 @@ class Rules:
             rule.results.clear()
 
     def __iter__(self) -> Iterator[Rule]:
-        return (rule for pairs in self._pairs.values() for rule in pairs)
+        return chain(self.forward_rules, self.backward_rules)
+
+    def _of(self, forward: bool) -> Pairs[Rule]:
+        return self.forward_rules if forward else self.backward_rules
 
 
 @dataclass
@@ -319,7 +332,8 @@ class HypothesisManager:
     def __post_init__(self) -> None:
         self._random = random.Random(self.seed)  # nosec B311
         self._min_eval_true = min_eval_true(self.max_observations, self.p0, self.alpha)
-        self._hypotheses: Dict[bool, Pairs[Hypothesis]] = {True: Pairs(True), False: Pairs(False)}
+        self.forward_hypotheses: Pairs[Hypothesis] = Pairs(True)
+        self.backward_hypotheses: Pairs[Hypothesis] = Pairs(False)
         self._rules = Rules()
         self._open = 0  # hypotheses not decided yet
         self._candidates: Deque[Tuple[Event, int]] = deque()
@@ -333,8 +347,8 @@ class HypothesisManager:
         self._rules.release()
         self._learned = []
         self._last_seen[event] = time
-        for forward in (True, False):
-            self._hypotheses[forward].watch(event, time, self.max_dtime, self._observe)
+        self.forward_hypotheses.watch(event, time, self.max_dtime, self._observe)
+        self.backward_hypotheses.watch(event, time, self.max_dtime, self._observe)
         self._generate(event, time)
         self._discard_idle(time)
         while self._candidates and self._candidates[0][1] < time - self.max_dtime:
@@ -362,7 +376,7 @@ class HypothesisManager:
 
     def _drop(self, hypothesis: Hypothesis) -> None:
         self._open -= 1
-        self._hypotheses[hypothesis.forward].remove(hypothesis)
+        self._hypotheses_of(hypothesis.forward).remove(hypothesis)
         hypothesis.listed = False
 
     def _observe(self, hypothesis: Hypothesis, result: int, time: int) -> None:
@@ -390,13 +404,14 @@ class HypothesisManager:
         forward = self._random.randint(0, 1) == 1
         if self._open >= self.max_hypotheses:
             return
+        hypotheses = self._hypotheses_of(forward)
         for candidate, _ in self._candidates:
             if candidate == event:
                 continue  # an event is not paired with itself
             trigger, implied = (candidate, event) if forward else (event, candidate)
-            if self._hypotheses[forward].has(trigger, implied) or self._rules.has(forward, trigger, implied):
+            if hypotheses.has(trigger, implied) or self._rules.has(forward, trigger, implied):
                 continue
-            self._hypotheses[forward].add(
+            hypotheses.add(
                 Hypothesis(forward, trigger, implied, self.max_observations, self._min_eval_true, time)
             )
             self._open += 1
@@ -411,11 +426,13 @@ class HypothesisManager:
             return
         self._last_discard = time
         limit = time - self.dtime_discard
-        for pairs in self._hypotheses.values():
-            for hypothesis in list(pairs):
-                seen = hypothesis.last_observed if pairs.forward else self._last_seen[hypothesis.trigger]
-                if hypothesis.active and seen < limit:
-                    self._drop(hypothesis)
+        forward = [h for h in self.forward_hypotheses if h.active and h.last_observed < limit]
+        backward = [h for h in self.backward_hypotheses if h.active and self._last_seen[h.trigger] < limit]
+        for hypothesis in forward + backward:
+            self._drop(hypothesis)
+
+    def _hypotheses_of(self, forward: bool) -> Pairs[Hypothesis]:
+        return self.forward_hypotheses if forward else self.backward_hypotheses
 
 
 class EventCorrelationDetectorConfig(TrackerDetectorConfig):
@@ -538,8 +555,7 @@ class EventCorrelationDetector(TrackerDetector):
         self._manager.load(stored)
 
     def _save_rule(self, rule: Rule) -> None:
-        direction = "forward" if rule.forward else "back"
-        key = [direction, rule.trigger, rule.implied, rule.max_observations, rule.min_eval_true]
+        key = [rule.direction, rule.trigger, rule.implied, rule.max_observations, rule.min_eval_true]
         self.persistency.ingest_event(event_id=json.dumps(key), event_template="")
 
     # ---- helpers ------------------------------------------------------------
@@ -600,6 +616,5 @@ class EventCorrelationDetector(TrackerDetector):
     def get_rules(self) -> List[Tuple[str, Event, Event, int]]:
         """Learned rules as (direction, trigger, implied, min_eval_true)."""
         return sorted(
-            ("forward" if rule.forward else "back", rule.trigger, rule.implied, rule.min_eval_true)
-            for rule in self._manager.rules()
+            (rule.direction, rule.trigger, rule.implied, rule.min_eval_true) for rule in self._manager.rules()
         )
