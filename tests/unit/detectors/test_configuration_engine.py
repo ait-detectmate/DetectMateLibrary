@@ -1,7 +1,7 @@
 from detectmatelibrary.detectors.new_value_detector import NewValueDetector, NewValueDetectorConfig
 from detectmatelibrary.parsers.template_matcher import MatcherParser
 from detectmatelibrary.helper.from_to import From
-from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, ANOMALY_LABELS, LOG_FORMAT, TRAIN_UNTIL
+from tests.unit.test_data import AUDIT_LOG, AUDIT_TEMPLATES, ANOMALY_LABELS, LOG_FORMAT, TRAIN_UNTIL
 
 import pytest
 import json

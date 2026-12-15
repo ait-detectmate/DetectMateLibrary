@@ -16,7 +16,7 @@ import detectmatelibrary.schemas as sc
 from detectmatelibrary.utils.aux import time_test_mode
 from detectmatelibrary.common._core_op._fit_logic import EnumState
 from detectmatelibrary.constants import GLOBAL_EVENT_ID
-from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
+from tests.unit.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
 
 import pytest
 

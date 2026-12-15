@@ -1,4 +1,4 @@
-from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL, APACHE_LOG
+from tests.unit.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL, APACHE_LOG
 
 from detectmatelibrary.pipeline import PipelineConfig, _run_pipeline, Pipeline
 

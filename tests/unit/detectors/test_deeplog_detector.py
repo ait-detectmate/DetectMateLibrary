@@ -8,7 +8,7 @@ from detectmatelibrary.detectors.deeplog_detector import DeeplogDetector
 from detectmatelibrary.parsers.template_matcher import MatcherParser
 from detectmatelibrary.helper.from_to import From
 
-from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
+from tests.unit.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
 
 import detectmatelibrary.schemas as sc
 

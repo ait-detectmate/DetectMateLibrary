@@ -6,7 +6,7 @@ from detectmatelibrary.parsers.template_matcher import MatcherParser
 from detectmatelibrary.helper.from_to import From
 from detectmatelibrary import schemas
 
-from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
+from tests.unit.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
 
 import logging
 

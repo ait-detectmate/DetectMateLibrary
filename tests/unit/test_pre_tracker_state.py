@@ -21,7 +21,7 @@ from detectmatelibrary.detectors.event_sequence_detector import (
 )
 from detectmatelibrary.utils.sequence_encoding import decode_count_vec, encode_count_vec
 
-FIXTURES = Path(__file__).parent.parent / "test_data" / "pre_tracker_state"
+FIXTURES = Path(__file__).parent / "test_data" / "pre_tracker_state"
 
 _CHARSET_CONFIG = {
     "detectors": {

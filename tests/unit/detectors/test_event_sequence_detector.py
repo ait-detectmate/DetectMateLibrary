@@ -21,7 +21,7 @@ import detectmatelibrary.schemas as sc
 from detectmatelibrary.bases.base_detectors import PersistConfig
 from detectmatelibrary.common._core_op._fit_logic import EnumState
 from detectmatelibrary.utils.aux import time_test_mode
-from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
+from tests.unit.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
 
 # Set time test mode for consistent timestamps
 time_test_mode()
