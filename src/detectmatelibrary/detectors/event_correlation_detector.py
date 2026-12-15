@@ -201,16 +201,12 @@ class Hypothesis(Pair):
 P = TypeVar("P", bound=Pair)
 
 
-class Pairs(Generic[P]):
-    """The pairs of one direction and the stamps they wait on."""
+class PairIndex(Generic[P]):
+    """The pairs of one direction, by trigger and by implied event."""
 
-    def __init__(self, forward: bool) -> None:
-        self.forward = forward
+    def __init__(self) -> None:
         self.by_trigger: Dict[Event, List[P]] = {}
         self.by_implied: Dict[Event, List[P]] = {}
-        self.stamped_by = self.by_trigger if forward else self.by_implied
-        self.resolved_by = self.by_implied if forward else self.by_trigger
-        self.queue: Deque[P] = deque()
 
     def add(self, pair: P) -> None:
         self.by_trigger.setdefault(pair.trigger, []).append(pair)
@@ -225,6 +221,22 @@ class Pairs(Generic[P]):
 
     def __iter__(self) -> Iterator[P]:
         return (pair for pairs in self.by_trigger.values() for pair in pairs)
+
+    def _unindex(self, index: Dict[Event, List[P]], event: Event, pair: P) -> None:
+        index[event].remove(pair)
+        if not index[event]:
+            del index[event]
+
+
+class Pairs(PairIndex[P]):
+    """The pairs of one direction and the stamps they wait on."""
+
+    def __init__(self, forward: bool) -> None:
+        super().__init__()
+        self.forward = forward
+        self.stamped_by = self.by_trigger if forward else self.by_implied
+        self.resolved_by = self.by_implied if forward else self.by_trigger
+        self.queue: Deque[P] = deque()
 
     def watch(
         self, event: Event, time: int, max_dtime: float, on_result: Callable[[P, int, int], None]
@@ -268,11 +280,6 @@ class Pairs(Generic[P]):
 
     def _oldest_stamp_is_over(self, window_start: float) -> bool:
         return bool(self.queue) and not self.queue[0].oldest_stamp_waits(window_start)
-
-    def _unindex(self, index: Dict[Event, List[P]], event: Event, pair: P) -> None:
-        index[event].remove(pair)
-        if not index[event]:
-            del index[event]
 
 
 class Rules:
