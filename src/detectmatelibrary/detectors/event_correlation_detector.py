@@ -23,7 +23,9 @@ from typing_extensions import override
 
 # An event is a log's eventID, followed by (name, value) pairs of its configured variables.
 Event = Tuple[Any, ...]
-StoredRules = Dict[Tuple[bool, Event, Event], Tuple[int, int]]
+# A saved rule: max_observations, min_eval_true and the max_dtime it was learned with.
+StoredRule = Tuple[int, int, float]
+StoredRules = Dict[Tuple[bool, Event, Event], StoredRule]
 
 HIT, MISS = 1, 0
 
@@ -87,20 +89,35 @@ def _has_events(events: EventsConfig | Dict[str, Any]) -> bool:
     return bool(events)
 
 
-def _allowed_misses(rule: Tuple[int, int]) -> int:
-    n, k = rule
-    return n - k
+def _allowed_misses(rule: StoredRule) -> int:
+    max_observations, threshold, _ = rule
+    return max_observations - threshold
+
+
+def _merged(saved: Optional[StoredRule], rule: StoredRule) -> StoredRule:
+    """A pair saved twice keeps the more tolerant threshold and the longer
+    window."""
+    if saved is None:
+        return rule
+    max_observations, threshold, _ = max(saved, rule, key=_allowed_misses)
+    return max_observations, threshold, max(saved[2], rule[2])
 
 
 def _stored_rules(keys: Iterable[Any]) -> StoredRules:
-    """The saved rules; a pair saved twice keeps the more tolerant rule."""
+    """The saved rules, one per pair."""
     stored: StoredRules = {}
     for key in sorted(str(key) for key in keys):
-        direction, trigger, implied, n, k = json.loads(key)
+        direction, trigger, implied, max_observations, threshold, max_dtime = json.loads(key)
         pair = (direction == "forward", _event(trigger), _event(implied))
-        if pair not in stored or _allowed_misses((n, k)) > _allowed_misses(stored[pair]):
-            stored[pair] = (n, k)
+        stored[pair] = _merged(stored.get(pair), (max_observations, threshold, max_dtime))
     return stored
+
+
+def _longer_window(stored: StoredRules, max_dtime: float) -> Optional[float]:
+    """The longest max_dtime the saved rules were learned with, if it is longer
+    than max_dtime."""
+    longest = max((window for _, _, window in stored.values()), default=0.0)
+    return longest if longest > max_dtime else None
 
 
 class PairStatus(Enum):
@@ -341,8 +358,8 @@ class Rules:
         """Replace the rules with the stored ones, with empty windows."""
         self.forward_rules = Pairs(True)
         self.backward_rules = Pairs(False)
-        for (forward, trigger, implied), (n, k) in stored.items():
-            self._of(forward).add(Rule(forward, trigger, implied, n, k))
+        for (forward, trigger, implied), (max_observations, threshold, _) in stored.items():
+            self._of(forward).add(Rule(forward, trigger, implied, max_observations, threshold))
         self._waiting = []
 
     def add(self, rule: Rule) -> None:
@@ -896,6 +913,12 @@ class ConfigurePhase:
             logger.debug(f"[{self.name}] auto_config picked {values}.")
 
 
+def _rule_key(rule: Rule, max_dtime: float) -> str:
+    """A rule as it is saved, with the max_dtime it was learned with."""
+    counts = [rule.max_observations, rule.min_eval_true]
+    return json.dumps([rule.direction, rule.trigger, rule.implied, *counts, max_dtime])
+
+
 def _alert_details(broken: List[Tuple[Rule, str]]) -> Dict[str, str]:
     """The alert text of each broken rule, keyed by the rule."""
     details: Dict[str, List[str]] = {}
@@ -907,6 +930,17 @@ def _alert_details(broken: List[Tuple[Rule, str]]) -> Dict[str, str]:
             key, text = f"{implied} <- {trigger}", f"{implied} is missing, but should precede {trigger}"
         details.setdefault(key, []).append(f"{text} ({counts})")
     return {key: "; ".join(texts) for key, texts in details.items()}
+
+
+def _rule_tuples(rules: Iterable[Rule]) -> List[Tuple[str, Event, Event, int]]:
+    """Rules as sorted (direction, trigger, implied, min_eval_true)."""
+    return sorted((rule.direction, rule.trigger, rule.implied, rule.min_eval_true) for rule in rules)
+
+
+def _report(output_: DetectorSchema, name: str, broken: List[Tuple[Rule, str]]) -> None:
+    output_["score"] = float(len(broken))
+    output_["description"] = f"{name} detects violated correlation rules between events as anomalies."
+    output_["alertDetails"].update(_alert_details(broken))
 
 
 class EventCorrelationDetector(TrackerDetector):
@@ -929,12 +963,13 @@ class EventCorrelationDetector(TrackerDetector):
 
     @override
     def _sync_from_state(self) -> None:
-        """Rebuild the rules from the store, with empty windows."""
-        self._manager.load(_stored_rules(self.persistency.get_events_seen()))
-
-    def _save_rule(self, rule: Rule) -> None:
-        key = [rule.direction, rule.trigger, rule.implied, rule.max_observations, rule.min_eval_true]
-        self.persistency.ingest_event(event_id=json.dumps(key), event_template="")
+        """Rebuild the saved rules and take over a longer saved window."""
+        stored = _stored_rules(self.persistency.get_events_seen())
+        longer = _longer_window(stored, self._manager.max_dtime)
+        if longer is not None:
+            logger.warning(f"[{self.name}] restored rules were learned with max_dtime {longer}; using it.")
+            self.config.max_dtime = self._manager.max_dtime = longer
+        self._manager.load(stored)
 
     def configure(self, input_: ParserSchema) -> None:  # type: ignore
         if self._configure_phase.has_settings_to_pick():
@@ -943,7 +978,6 @@ class EventCorrelationDetector(TrackerDetector):
     def set_configuration(self) -> None:
         self._configure_phase.write_picked_settings()
         self.config.auto_config = False
-
         self._manager = HypothesisManager(self.config)
         self._sync_from_state()
 
@@ -953,7 +987,8 @@ class EventCorrelationDetector(TrackerDetector):
             return
         self._learned_from = input_
         for rule in self._manager.learn(*parsed):
-            self._save_rule(rule)
+            key = _rule_key(rule, self._manager.max_dtime)
+            self.persistency.ingest_event(event_id=key, event_template="")
 
     def detect(self, input_: ParserSchema, output_: DetectorSchema) -> bool:  # type: ignore
         parsed = self._reader.read(input_)
@@ -961,18 +996,10 @@ class EventCorrelationDetector(TrackerDetector):
             return False
 
         broken = self._manager.check(*parsed, learned_from_it=input_ is self._learned_from)
-        if not broken:
-            return False
-
-        output_["score"] = float(len(broken))
-        output_["description"] = (
-            f"{self.name} detects violated correlation rules between events as anomalies."
-        )
-        output_["alertDetails"].update(_alert_details(broken))
-        return True
+        if broken:
+            _report(output_, self.name, broken)
+        return bool(broken)
 
     def get_rules(self) -> List[Tuple[str, Event, Event, int]]:
         """Learned rules as (direction, trigger, implied, min_eval_true)."""
-        return sorted(
-            (rule.direction, rule.trigger, rule.implied, rule.min_eval_true) for rule in self._manager.rules()
-        )
+        return _rule_tuples(self._manager.rules())

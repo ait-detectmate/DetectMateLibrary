@@ -596,7 +596,10 @@ class TestEventCorrelationDetectorAutoConfig:
 
 
 class TestEventCorrelationDetectorState:
-    """Only the rules are saved: hypotheses, pending checks and rule windows start empty."""
+    """Only the rules are saved, each with the max_dtime it was learned with.
+
+    Hypotheses, pending checks and recent checks start empty.
+    """
 
     def test_rules_survive_export_import(self):
         detector = _detector(training=200, **STRICT)
@@ -622,6 +625,19 @@ class TestEventCorrelationDetectorState:
         detector = _detector(training=200, **STRICT)
         _run(detector, _pairs(100)[0])
         assert detector.from_binary(detector.to_binary()).get_rules() == detector.get_rules()
+
+    def test_restored_rules_keep_their_window(self, caplog):
+        """Rules learned with 7 seconds still accept a follower after 7
+        seconds."""
+        detector = _detector(training=80, max_dtime=7, dtime_discard=1200, **STRICT)
+        lines, time = _slow_pairs()
+        _run(detector, lines)
+        restored = _detector(max_dtime=5, **STRICT)
+        with caplog.at_level(logging.WARNING):
+            restored.import_state(detector.export_state())
+        assert restored.config.max_dtime == 7
+        assert sum("learned with max_dtime 7.0" in message for message in caplog.messages) == 1
+        assert _run(restored, [(1, time), (2, time + 7)]) == {}
 
 
 class TestEventCorrelationDetectorFederation:
@@ -665,6 +681,25 @@ class TestEventCorrelationDetectorFederation:
         }
         breaks = [(2, time), (4, time + 10), (6, time + 20)]
         assert _keys(_run(receiver, breaks)) == {0: {"EventID 1 <- EventID 2"}, 1: {"EventID 3 <- EventID 4"}}
+
+    def test_federation_checks_with_the_longest_window(self):
+        left = _auto_detector()
+        lines, time = _slow_pairs()
+        _run(left, lines + [(1, time)])
+        right = _detector(training=40, max_dtime=3, **STRICT)
+        _run(right, _pairs(20, events=(3, 4))[0])
+        (left + right).aggregate()
+        assert left.config.max_dtime == right.config.max_dtime == 7
+
+    def test_federation_takes_the_longer_window_of_a_pair_learned_twice(self):
+        """Both detectors learn the same pair, with 7 and 3 seconds."""
+        slow = _detector(training=80, max_dtime=7, dtime_discard=1200, **STRICT)
+        _run(slow, _slow_pairs()[0])
+        fast = _detector(training=80, max_dtime=3, dtime_discard=1200, **STRICT)
+        _run(fast, _pairs(40, period=600, delay=2)[0])
+        assert _rules(slow) == _rules(fast) != set()
+        (slow + fast).aggregate()
+        assert slow.config.max_dtime == fast.config.max_dtime == 7
 
     def test_federation_keeps_the_more_tolerant_rule(self):
         """Federation can bring one pair twice, with different thresholds."""
