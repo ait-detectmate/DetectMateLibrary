@@ -81,7 +81,6 @@ class Pair(ABC):
         self.implied = implied
         self.max_observations = max_observations
         self.min_eval_true = min_eval_true
-        # times waiting to be resolved, oldest first; None once resolved
         self.stamps: Deque[Optional[int]] = deque()
 
     @property
@@ -95,6 +94,22 @@ class Pair(ABC):
 
     def allowed_misses(self) -> int:
         return self.max_observations - self.min_eval_true
+
+    def oldest_stamp_waits(self, window_start: float) -> bool:
+        """The oldest stamp is still open and inside the window."""
+        oldest = self.stamps[0] if self.stamps else None
+        return oldest is not None and oldest >= window_start
+
+    def resolve_oldest_stamp(self, window_start: float) -> bool:
+        """Close the oldest open stamp if it is inside the window."""
+        for index, stamp in enumerate(self.stamps):
+            if stamp is None:
+                continue
+            if stamp < window_start:
+                return False
+            self.stamps[index] = None
+            return True
+        return False
 
 
 class Rule(Pair):
@@ -187,13 +202,14 @@ P = TypeVar("P", bound=Pair)
 
 
 class Pairs(Generic[P]):
-    """The hypotheses or the rules of one direction, by trigger and by implied
-    event, with one queue entry per stamp, oldest first."""
+    """The pairs of one direction and the stamps they wait on."""
 
     def __init__(self, forward: bool) -> None:
         self.forward = forward
         self.by_trigger: Dict[Event, List[P]] = {}
         self.by_implied: Dict[Event, List[P]] = {}
+        self.stamped_by = self.by_trigger if forward else self.by_implied
+        self.resolved_by = self.by_implied if forward else self.by_trigger
         self.queue: Deque[P] = deque()
 
     def add(self, pair: P) -> None:
@@ -213,39 +229,45 @@ class Pairs(Generic[P]):
     def watch(
         self, event: Event, time: int, max_dtime: float, on_result: Callable[[P, int, int], None]
     ) -> None:
-        """Stamp, expire and resolve the pairs for one log.
+        """Update the pairs with one log: stamp, expire and resolve."""
+        window_start = time - max_dtime
 
-        Forward pairs are stamped by their trigger and resolved by the
-        implied event; a stamp that runs out is a miss. Backward pairs
-        are stamped by the implied event and resolved by the trigger,
-        which is a miss at once when no recent stamp waits. Only the
-        oldest open stamp can resolve, so stamps that ran out are
-        expired first (AMiner resolves first).
-        """
-        oldest = time - max_dtime
-        stamp_on, resolve_on = (
-            (self.by_trigger, self.by_implied) if self.forward else (self.by_implied, self.by_trigger)
-        )
-        for pair in stamp_on.get(event, ()):
+        self._stamp(event, time)
+        self._expire(window_start, time, on_result)
+        self._resolve(event, window_start, time, on_result)
+
+    def _stamp(self, event: Event, time: int) -> None:
+        """Stamp the pairs that this event starts."""
+        for pair in self.stamped_by.get(event, ()):
             if pair.active:
                 pair.stamps.append(time)
                 self.queue.append(pair)
-        while self.queue:
-            pair = self.queue[0]
-            if pair.stamps and pair.stamps[0] is not None and pair.stamps[0] >= oldest:
-                break
-            self.queue.popleft()
-            if pair.stamps and pair.stamps.popleft() is not None and self.forward:
+
+    def _expire(self, window_start: float, time: int, on_result: Callable[[P, int, int], None]) -> None:
+        """Drop the stamps that ran out; in a forward pair each is a miss."""
+        while self._oldest_stamp_is_over(window_start):
+            pair = self.queue.popleft()
+            expired = pair.stamps.popleft() if pair.stamps else None
+            if expired is not None and self.forward:
                 on_result(pair, MISS, time)
-        for pair in list(resolve_on.get(event, ())):
+
+    def _resolve(
+        self, event: Event, window_start: float, time: int, on_result: Callable[[P, int, int], None]
+    ) -> None:
+        """Close the oldest recent stamp of each pair that this event ends.
+
+        A backward pair without one misses at once.
+        """
+        for pair in list(self.resolved_by.get(event, ())):
             if not pair.active:
                 continue
-            first = next((i for i, stamp in enumerate(pair.stamps) if stamp is not None), None)
-            if first is not None and pair.stamps[first] >= oldest:  # type: ignore[operator]
-                pair.stamps[first] = None
+            if pair.resolve_oldest_stamp(window_start):
                 on_result(pair, HIT, time)
             elif not self.forward:
                 on_result(pair, MISS, time)
+
+    def _oldest_stamp_is_over(self, window_start: float) -> bool:
+        return bool(self.queue) and not self.queue[0].oldest_stamp_waits(window_start)
 
     def _unindex(self, index: Dict[Event, List[P]], event: Event, pair: P) -> None:
         index[event].remove(pair)

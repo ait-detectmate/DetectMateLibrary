@@ -240,6 +240,22 @@ class TestRule:
         assert alerts == [False, False, False, False, True, False]
 
 
+class TestPair:
+    """Which stamp of a pair a log resolves."""
+
+    def test_resolving_skips_stamps_already_resolved(self):
+        pair = Rule(True, (1,), (2,), max_observations=5, min_eval_true=5)
+        pair.stamps.extend([None, 5])
+        assert pair.resolve_oldest_stamp(window_start=0)
+        assert list(pair.stamps) == [None, None]
+
+    def test_stamp_outside_the_window_is_not_resolved(self):
+        pair = Rule(True, (1,), (2,), max_observations=5, min_eval_true=5)
+        pair.stamps.append(1)
+        assert not pair.resolve_oldest_stamp(window_start=5)
+        assert list(pair.stamps) == [1]
+
+
 class TestEventCorrelationDetectorTraining:
     """Test learning rules."""
 
