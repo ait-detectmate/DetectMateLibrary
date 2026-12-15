@@ -3,13 +3,14 @@ from detectmatelibrary.common._config._compile import get_configured_variables
 from detectmatelibrary.common._config._formats import EventsConfig
 from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 from detectmatelibrary.tools.logging import logger
+from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
 from abc import ABC, abstractmethod
 from collections import deque
 from enum import Enum
 from functools import lru_cache
 from itertools import chain
-from typing import Any, Callable, Deque, Dict, Generic, Iterator, List, Optional, Tuple, TypeVar
+from typing import Any, Callable, Deque, Dict, Generic, Iterable, Iterator, List, Optional, Tuple, TypeVar
 import json
 import math
 import random
@@ -19,6 +20,7 @@ from typing_extensions import override
 
 # An event is a log's eventID, followed by (name, value) pairs of its configured variables.
 Event = Tuple[Any, ...]
+StoredRules = Dict[Tuple[bool, Event, Event], Tuple[int, int]]
 
 HIT, MISS = 1, 0
 
@@ -57,6 +59,28 @@ def _describe(event: Event) -> str:
     """``EventID 3``, or ``EventID 3 (user=alice)`` with variables."""
     variables = ", ".join(f"{name}={value}" for name, value in event[1:])
     return f"EventID {event[0]}" + (f" ({variables})" if variables else "")
+
+
+def _has_events(events: EventsConfig | Dict[str, Any]) -> bool:
+    if isinstance(events, EventsConfig):
+        return bool(events.events)
+    return bool(events)
+
+
+def _allowed_misses(rule: Tuple[int, int]) -> int:
+    n, k = rule
+    return n - k
+
+
+def _stored_rules(keys: Iterable[Any]) -> StoredRules:
+    """The saved rules; a pair saved twice keeps the more tolerant rule."""
+    stored: StoredRules = {}
+    for key in sorted(str(key) for key in keys):
+        direction, trigger, implied, n, k = json.loads(key)
+        pair = (direction == "forward", _event(trigger), _event(implied))
+        if pair not in stored or _allowed_misses((n, k)) > _allowed_misses(stored[pair]):
+            stored[pair] = (n, k)
+    return stored
 
 
 class PairStatus(Enum):
@@ -293,9 +317,8 @@ class Rules:
         self._waiting: List[Rule] = []
         self._broken: List[Tuple[Rule, str]] = []
 
-    def load(self, stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]]) -> None:
-        """Replace the rules: (forward, trigger, implied) -> (max_observations,
-        min_eval_true), with empty windows."""
+    def load(self, stored: StoredRules) -> None:
+        """Replace the rules with the stored ones, with empty windows."""
         self.forward_rules = Pairs(True)
         self.backward_rules = Pairs(False)
         for (forward, trigger, implied), (n, k) in stored.items():
@@ -556,7 +579,7 @@ class HypothesisManager:
         self._rules.release()
         return broken
 
-    def load(self, stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]]) -> None:
+    def load(self, stored: StoredRules) -> None:
         """Replace the rules with the stored ones."""
         self._rules.load(stored)
 
@@ -581,6 +604,56 @@ class HypothesisManager:
             self._learned.append(rule)
 
 
+class EventReader:
+    """Reads the event and the log time of a parsed log."""
+
+    def __init__(
+        self, name: str, config: EventCorrelationDetectorConfig, handler: TimeFormatHandler
+    ) -> None:
+        self.name = name
+        self.config = config
+        self.handler = handler
+        self._warned = False
+
+    def read(self, input_: ParserSchema) -> Optional[Tuple[Event, int]]:
+        """The event and the log time in seconds, or None to skip the log."""
+        log_time = int(self.handler.parse_timestamp(input_["headerVariables"].get("Time", "")))
+        if log_time <= 0:
+            self._warn_no_time()
+            return None
+
+        events = self.config.events
+        if not _has_events(events):
+            return (input_["eventID"],), log_time
+        if input_["eventID"] not in events:
+            return None
+
+        variables = get_configured_variables(input_, events)
+        return (input_["eventID"], *variables.items()), log_time
+
+    def _warn_no_time(self) -> None:
+        if self._warned:
+            return
+        self._warned = True
+        logger.warning(
+            f"[{self.name}] skipped a log without a readable Time. This detector "
+            "measures log time; check that the parser's log_format captures <Time>."
+        )
+
+
+def _alert_details(broken: List[Tuple[Rule, str]]) -> Dict[str, str]:
+    """The alert text of each broken rule, keyed by the rule."""
+    details: Dict[str, List[str]] = {}
+    for rule, counts in broken:
+        trigger, implied = _describe(rule.trigger), _describe(rule.implied)
+        if rule.forward:
+            key, text = f"{trigger} -> {implied}", f"{implied} is missing, but should follow {trigger}"
+        else:
+            key, text = f"{implied} <- {trigger}", f"{implied} is missing, but should precede {trigger}"
+        details.setdefault(key, []).append(f"{text} ({counts})")
+    return {key: "; ".join(texts) for key, texts in details.items()}
+
+
 class EventCorrelationDetector(TrackerDetector):
     """Learn rules "event B follows (or precedes) event A within a few seconds"
     and report rules that stop holding. Port of AMiner's
@@ -600,55 +673,21 @@ class EventCorrelationDetector(TrackerDetector):
         # Set before super().__init__(), whose _sync_from_state loads the rules.
         self._manager = HypothesisManager(config)
         self._learned_from: Optional[ParserSchema] = None
-        self._warned_no_time = False
         super().__init__(name=name, config=config)
-        self.config: EventCorrelationDetectorConfig  # type narrowing for IDE
-
-    # ---- state --------------------------------------------------------------
+        self.config: EventCorrelationDetectorConfig
+        self._reader = EventReader(self.name, self.config, self._time_handler)
 
     @override
     def _sync_from_state(self) -> None:
-        """Rebuild the rules from the store with empty windows, as AMiner loads
-        them; a pair stored twice (after federation) keeps the more tolerant
-        rule."""
-        stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]] = {}
-        for key in sorted(str(key) for key in self.persistency.get_events_seen()):
-            direction, trigger, implied, n, k = json.loads(key)
-            pair = (direction == "forward", _event(trigger), _event(implied))
-            if pair not in stored or n - k > stored[pair][0] - stored[pair][1]:
-                stored[pair] = (n, k)
-        self._manager.load(stored)
+        """Rebuild the rules from the store, with empty windows."""
+        self._manager.load(_stored_rules(self.persistency.get_events_seen()))
 
     def _save_rule(self, rule: Rule) -> None:
         key = [rule.direction, rule.trigger, rule.implied, rule.max_observations, rule.min_eval_true]
         self.persistency.ingest_event(event_id=json.dumps(key), event_template="")
 
-    # ---- helpers ------------------------------------------------------------
-
-    def _event_and_time(self, input_: ParserSchema) -> Optional[Tuple[Event, int]]:
-        """The event of ``input_`` and its log time in seconds; None for a log
-        without a readable Time or, with ``events`` set, of another eventID."""
-        log_time = int(self._time_handler.parse_timestamp(input_["headerVariables"].get("Time", "")))
-        if log_time <= 0:
-            if not self._warned_no_time:
-                self._warned_no_time = True
-                logger.warning(
-                    f"[{self.name}] skipped a log without a readable Time. This detector "
-                    "measures log time; check that the parser's log_format captures <Time>."
-                )
-            return None
-        events = self.config.events
-        if not (events.events if isinstance(events, EventsConfig) else events):
-            return (input_["eventID"],), log_time
-        if input_["eventID"] not in events:
-            return None
-        variables = get_configured_variables(input_, events)
-        return (input_["eventID"], *variables.items()), log_time
-
-    # ---- lifecycle ----------------------------------------------------------
-
     def train(self, input_: ParserSchema) -> None:  # type: ignore
-        parsed = self._event_and_time(input_)
+        parsed = self._reader.read(input_)
         if parsed is None:
             return
         self._learned_from = input_
@@ -656,26 +695,19 @@ class EventCorrelationDetector(TrackerDetector):
             self._save_rule(rule)
 
     def detect(self, input_: ParserSchema, output_: DetectorSchema) -> bool:  # type: ignore
-        parsed = self._event_and_time(input_)
+        parsed = self._reader.read(input_)
         if parsed is None:
             return False
+
         broken = self._manager.check(*parsed, learned_from_it=input_ is self._learned_from)
         if not broken:
             return False
 
-        details: Dict[str, List[str]] = {}
-        for rule, counts in broken:
-            trigger, implied = _describe(rule.trigger), _describe(rule.implied)
-            if rule.forward:
-                key, text = f"{trigger} -> {implied}", f"{implied} is missing, but should follow {trigger}"
-            else:
-                key, text = f"{implied} <- {trigger}", f"{implied} is missing, but should precede {trigger}"
-            details.setdefault(key, []).append(f"{text} ({counts})")
         output_["score"] = float(len(broken))
         output_["description"] = (
             f"{self.name} detects violated correlation rules between events as anomalies."
         )
-        output_["alertDetails"].update({key: "; ".join(texts) for key, texts in details.items()})
+        output_["alertDetails"].update(_alert_details(broken))
         return True
 
     def get_rules(self) -> List[Tuple[str, Event, Event, int]]:
