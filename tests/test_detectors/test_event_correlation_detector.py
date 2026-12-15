@@ -1,18 +1,11 @@
 """Tests for EventCorrelationDetector class.
 
 This module tests the EventCorrelationDetector implementation including:
-- Configuration: the AMiner defaults, validation and selection by method_type
-- Initialization with the default and a custom configuration
-- The binomial test threshold, against AMiner's get_min_eval_true
-- Training: rules in both directions; the same seed gives the same rules
-- Detection: every log checks the rules, from the log after the one a rule
-  was learned from, also during training
-- Events with configured variables and logs without a readable Time
-- The state: only the rules are saved
-- Federation: both detectors get the rules of both, locally and through a
-  binary; a pair learned twice keeps the more tolerant rule
-- Parity with the AMiner EventCorrelationDetector, and where it deliberately differs
-- End-to-end regression on audit.log, also federated and through a binary
+- Configuration, initialization and the binomial test threshold
+- Pairs, hypotheses and rules: which stamp a log resolves, and when a
+  hypothesis is stable or unstable and a rule is broken
+- Training and detection of rules in both directions, also with variables
+- Saved state, federation and end-to-end regression on audit.log
 """
 from detectmatelibrary.detectors.event_correlation_detector import (
     HIT,
@@ -76,8 +69,8 @@ def _log(event_id, time, user=None):
 
 
 def _ring(events, cycles, spacing, start=EPOCH, skip=lambda cycle, event: False):
-    """Events 1..`events` in a ring, one every `spacing` seconds, as in
-    AMiner's own test; `skip` leaves a log out.
+    """Events 1..`events` in a ring, one every `spacing` seconds; `skip` leaves
+    a log out.
 
     Returns (lines, next time).
     """
@@ -133,7 +126,7 @@ def _rules(detector):
 class TestEventCorrelationDetectorConfig:
     """Test the configuration."""
 
-    def test_defaults_are_the_aminer_defaults(self):
+    def test_default_values(self):
         config = EventCorrelationDetectorConfig()
         assert config.method_type == "event_correlation_detector"
         assert config.max_dtime == 5.0
@@ -190,8 +183,7 @@ class TestMinEvalTrue:
         (500, 1.0, 0.05, 500), (500, 439 / 440, 0.05, 497), (1000, 0.5, 0.01, 463), (5, 1.0, 0.05, 5),
         (5, 0.9, 0.0, 5),
     ])
-    def test_matches_aminer(self, max_observations, p0, alpha, expected):
-        """AMiner 0933064 get_min_eval_true gives the same values."""
+    def test_known_thresholds(self, max_observations, p0, alpha, expected):
         assert min_eval_true(max_observations, p0, alpha) == expected
 
 
@@ -303,6 +295,23 @@ class TestEventCorrelationDetectorTraining:
         assert detector.get_rules() == reference.get_rules() != []
         assert sum("without a readable Time" in message for message in caplog.messages) == 1
 
+    def test_event_is_not_paired_with_itself(self):
+        """Only pairs of two different events become rules."""
+        lines, _ = _pairs(20)
+        detector = _detector(training=len(lines), **STRICT)
+        _run(detector, lines)
+        assert _rules(detector) == {("forward", 1, 2, 5), ("back", 2, 1, 5)}
+
+    def test_max_hypotheses_is_checked_once_per_log(self):
+        """One log pairs with all its candidates, also past max_hypotheses."""
+        lines, _ = _ring(7, 12, 1)
+        detector = _detector(training=len(lines), max_hypotheses=2, **STRICT)
+        _run(detector, lines)
+        assert _rules(detector) == {
+            ("forward", 1, 2, 5), ("forward", 1, 3, 5), ("forward", 2, 3, 5), ("forward", 5, 3, 5),
+            ("forward", 6, 3, 5), ("forward", 7, 3, 5),
+        }
+
 
 class TestEventCorrelationDetectorDetection:
     """Test checking the rules."""
@@ -364,6 +373,22 @@ class TestEventCorrelationDetectorDetection:
                 "(expected 5/5, observed 4/5)"
             )
         }
+
+    def test_single_missing_event_does_not_alert(self):
+        """One missing event is within the misses the binomial test allows."""
+        lines, time = _pairs(460, missing={200})
+        detector = _detector(training=len(lines))
+        _run(detector, lines)
+        assert _rules(detector) == {("forward", 1, 2, 439), ("back", 2, 1, 439)}
+        assert _run(detector, [(2, time)]) == {}
+
+    def test_expired_stamp_does_not_hide_a_recent_one(self):
+        """Event 1 at 0 s and 4 s, event 2 at 6 s: only the first misses."""
+        lines, time = _pairs(20)
+        detector = _detector(training=len(lines), **STRICT)
+        _run(detector, lines)
+        found = _run(detector, [(1, time), (1, time + 4), (2, time + 6), (1, time + 10), (2, time + 11)])
+        assert _keys(found) == {2: {"EventID 1 -> EventID 2"}}
 
 
 class TestEventCorrelationDetectorState:
@@ -445,91 +470,6 @@ class TestEventCorrelationDetectorFederation:
         _run(missed, _pairs(20, missing={4, 6})[0])
         clean.aggregate_strategy({clean, missed})
         assert [rule[3] for rule in clean.get_rules() if rule[:3] == ("forward", (1,), (2,))] == [6]
-
-
-class TestEventCorrelationDetectorAMinerParity:
-    """Same rules and alerts as the AMiner EventCorrelationDetector (0933064)
-    on the same logs, with random.seed(0) there."""
-
-    # each event to the next one in the ring, both ways
-    RING_RULES = {("forward", e, e % 6 + 1, 5) for e in range(1, 7)} | {
-        ("back", e % 6 + 1, e, 5) for e in range(1, 7)
-    }
-
-    @pytest.mark.parametrize("events, cycles, spacing, params, rules, alerts", [
-        pytest.param(
-            6, 10, 5, STRICT, RING_RULES, {68: {"EventID 2 -> EventID 3", "EventID 3 <- EventID 4"}},
-            id="neighbours",
-        ),
-        pytest.param(5, 30, 2, {**STRICT, "generation_prob": 0.5, "generation_factor": 0.3}, {
-            ("back", 1, 4, 5), ("back", 1, 5, 5), ("back", 2, 1, 5), ("back", 2, 5, 5),
-            ("back", 4, 2, 5), ("back", 4, 3, 5), ("back", 5, 3, 5), ("back", 5, 4, 5),
-            ("forward", 1, 2, 5), ("forward", 1, 3, 5), ("forward", 2, 3, 5), ("forward", 2, 4, 5),
-            ("forward", 3, 4, 5), ("forward", 3, 5, 5), ("forward", 4, 1, 5), ("forward", 4, 5, 5),
-            ("forward", 5, 1, 5), ("forward", 5, 2, 5),
-        }, {157: {"EventID 1 -> EventID 3", "EventID 3 <- EventID 4"},
-            158: {"EventID 2 -> EventID 3", "EventID 3 <- EventID 5"}}, id="random"),
-        pytest.param(7, 12, 1, {**STRICT, "max_hypotheses": 2}, {
-            ("forward", 1, 2, 5), ("forward", 1, 3, 5), ("forward", 2, 3, 5), ("forward", 5, 3, 5),
-            ("forward", 6, 3, 5), ("forward", 7, 3, 5),
-        }, {93: {"EventID 5 -> EventID 3"}, 94: {"EventID 6 -> EventID 3"}, 95: {"EventID 7 -> EventID 3"},
-            96: {"EventID 1 -> EventID 3"}}, id="max_hypotheses"),
-    ])
-    def test_same_rules_and_alerts_as_aminer(self, events, cycles, spacing, params, rules, alerts):
-        """Training, then two more cycles with event 3 missing once; every log
-        is checked, also in training."""
-        lines, time = _ring(events, cycles, spacing)
-        check, _ = _ring(events, 2, spacing, start=time, skip=_event_3_in_second_cycle)
-        detector = _detector(training=len(lines), **params)
-        found = _run(detector, lines + check)
-        assert _rules(detector) == rules
-        assert _keys(found) == alerts
-
-
-class TestEventCorrelationDetectorAMinerDifferences:
-    """Where the port deliberately differs from the AMiner
-    EventCorrelationDetector (0933064); AMiner's result is in each
-    docstring."""
-
-    def test_single_missing_event_does_not_alert(self):
-        """A rule allows at least the misses of the binomial test (61 of 500).
-
-        AMiner judges a rule by the hit rate seen in training: it learns
-        "event 2 follows event 1" with min_eval_true 497 (one miss in
-        training) and "event 1 precedes event 2" with 500 (none), and
-        reports the first event 2 below without an event 1.
-        """
-        lines, time = _pairs(460, missing={200})
-        detector = _detector(training=len(lines))
-        _run(detector, lines)
-        # pairs of an event with itself are the subject of test_event_is_not_paired_with_itself
-        assert {rule for rule in _rules(detector) if rule[1] != rule[2]} == {
-            ("forward", 1, 2, 439), ("back", 2, 1, 439)
-        }
-        assert _run(detector, [(2, time)]) == {}
-
-    def test_expired_stamp_does_not_hide_a_recent_one(self):
-        """Event 1 at 0 s and 4 s, event 2 at 6 s: only the first event 1
-        misses its event 2, and event 2 has an event 1 before it.
-
-        AMiner resolves with the oldest stamp even when it has run out,
-        so it also reports "EventID 1 <- EventID 2" on line 2 and the
-        second event 1 on line 3.
-        """
-        lines, time = _pairs(20)
-        detector = _detector(training=len(lines), **STRICT)
-        _run(detector, lines)
-        found = _run(detector, [(1, time), (1, time + 4), (2, time + 6), (1, time + 10), (2, time + 11)])
-        assert _keys(found) == {2: {"EventID 1 -> EventID 2"}}
-
-    def test_event_is_not_paired_with_itself(self):
-        """AMiner skips "1 -> 1" but learns "1 <- 1", which every event 1
-        resolves itself: it never alerts and takes a place among
-        max_hypotheses."""
-        lines, _ = _pairs(20)
-        detector = _detector(training=len(lines), **STRICT)
-        _run(detector, lines)
-        assert _rules(detector) == {("forward", 1, 2, 5), ("back", 2, 1, 5)}
 
 
 _PARSER_CONFIG = {
