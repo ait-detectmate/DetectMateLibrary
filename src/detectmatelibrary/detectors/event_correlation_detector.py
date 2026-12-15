@@ -4,10 +4,11 @@ from detectmatelibrary.common._config._formats import EventsConfig
 from detectmatelibrary.schemas import ParserSchema, DetectorSchema
 from detectmatelibrary.tools.logging import logger
 
+from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any, Callable, Deque, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, Generic, Iterator, List, Optional, Tuple, TypeVar
 import json
 import math
 import random
@@ -47,70 +48,125 @@ def _describe(event: Event) -> str:
     return f"EventID {event[0]}" + (f" ({variables})" if variables else "")
 
 
-class Pair:
-    """A hypothesis or rule: within ``max_dtime`` of each ``trigger``,
-    ``implied`` follows it (forward) or precedes it (backward).
+class Pair(ABC):
+    """Two events that belong together, like a login and its session.
 
-    AMiner's ``Implication``.
+    Forward: `implied` follows each `trigger` within max_dtime seconds.
+    Backward: `implied` precedes each `trigger` within max_dtime seconds.
     """
 
     def __init__(
-        self, forward: bool, trigger: Event, implied: Event, max_observations: int,
-        min_eval_true: int, time: int = 0, rule: bool = False,
+        self, forward: bool, trigger: Event, implied: Event, max_observations: int, min_eval_true: int
     ) -> None:
         self.forward = forward
         self.trigger = trigger
         self.implied = implied
         self.max_observations = max_observations
         self.min_eval_true = min_eval_true
-        self.rule = rule
         # times waiting to be resolved, oldest first; None once resolved
         self.stamps: Deque[Optional[int]] = deque()
-        # hypothesis: made from one observed pair, so it starts at 1 hit of 1
-        self.hits = self.observations = 1
-        self.last_observed = time
-        self.stable = 0  # 1 holds, -1 never will, 0 not decided yet
-        self.listed = True
-        # rule: results of its last max_observations checks, and whether it
-        # waits for the next log (it was learned from the current one)
+
+    @property
+    @abstractmethod
+    def active(self) -> bool:
+        """Whether new logs stamp and resolve the pair."""
+
+    def allowed_misses(self) -> int:
+        return self.max_observations - self.min_eval_true
+
+
+class Rule(Pair):
+    """A pair learned in training and checked on every log.
+
+    It is broken when its recent checks miss more often than allowed.
+    """
+
+    def __init__(
+        self, forward: bool, trigger: Event, implied: Event, max_observations: int, min_eval_true: int
+    ) -> None:
+        super().__init__(forward, trigger, implied, max_observations, min_eval_true)
         self.results: Deque[int] = deque(maxlen=max_observations)
         self.waiting = False
 
     @property
     def active(self) -> bool:
-        """Rules are checked unless waiting; hypotheses only until decided."""
-        return not self.waiting if self.rule else self.stable == 0
+        return not self.waiting
+
+    def is_broken(self) -> bool:
+        misses = len(self.results) - sum(self.results)
+        return misses > self.allowed_misses()
+
+    def counts(self) -> str:
+        hits = sum(self.results)
+        return f"expected {self.min_eval_true}/{self.max_observations}, observed {hits}/{len(self.results)}"
+
+
+class Hypothesis(Pair):
+    """A pair seen once, observed until it is stable or unstable."""
+
+    def __init__(
+        self,
+        forward: bool,
+        trigger: Event,
+        implied: Event,
+        max_observations: int,
+        min_eval_true: int,
+        time: int,
+    ) -> None:
+        super().__init__(forward, trigger, implied, max_observations, min_eval_true)
+        self.hits = 1
+        self.observations = 1
+        self.last_observed = time
+        self.stable = 0  # 1 holds, -1 never will, 0 not decided yet
+        self.listed = True
+
+    @property
+    def active(self) -> bool:
+        return self.stable == 0
 
     def observe(self, result: int, time: int) -> int:
-        """Count one observation of a hypothesis and return its stability."""
+        """Count one observation and return the stability."""
         self.last_observed = time
         if self.observations < self.max_observations:
             self.observations += 1
             self.hits += result
         if self.hits >= self.min_eval_true:
             self.stable = 1
-        elif self.observations - self.hits > self.max_observations - self.min_eval_true:
+        elif self.observations - self.hits > self.allowed_misses():
             self.stable = -1
         else:
             self.stable = 0
         return self.stable
 
+    def to_rule(self, p0: float, alpha: float) -> Rule:
+        """The rule made from this hypothesis.
 
-class Pairs:
+        It allows at least the misses of the binomial test, more if
+        training missed more often.
+        """
+        hit_rate = min(self.hits / self.observations, p0)
+        threshold = min_eval_true(self.max_observations, hit_rate, alpha)
+        return Rule(self.forward, self.trigger, self.implied, self.max_observations, threshold)
+
+
+P = TypeVar("P", bound=Pair)
+
+
+class Pairs(Generic[P]):
     """The hypotheses or the rules of one direction, by trigger and by implied
     event, with one queue entry per stamp, oldest first."""
 
     def __init__(self, forward: bool) -> None:
         self.forward = forward
-        self.by_trigger: Dict[Event, List[Pair]] = {}
-        self.by_implied: Dict[Event, List[Pair]] = {}
-        self.queue: Deque[Pair] = deque()
+        self.by_trigger: Dict[Event, List[P]] = {}
+        self.by_implied: Dict[Event, List[P]] = {}
+        self.queue: Deque[P] = deque()
 
-    def add(self, pair: Pair) -> None:
+    def add(self, pair: P) -> None:
         self.by_trigger.setdefault(pair.trigger, []).append(pair)
         self.by_implied.setdefault(pair.implied, []).append(pair)
 
-    def remove(self, pair: Pair) -> None:
+    def remove(self, pair: P) -> None:
         for index, event in ((self.by_trigger, pair.trigger), (self.by_implied, pair.implied)):
             index[event].remove(pair)
             if not index[event]:
@@ -119,11 +175,11 @@ class Pairs:
     def has(self, trigger: Event, implied: Event) -> bool:
         return any(pair.implied == implied for pair in self.by_trigger.get(trigger, ()))
 
-    def __iter__(self) -> Iterator[Pair]:
+    def __iter__(self) -> Iterator[P]:
         return (pair for pairs in self.by_trigger.values() for pair in pairs)
 
     def watch(
-        self, event: Event, time: int, max_dtime: float, on_result: Callable[[Pair, int, int], None]
+        self, event: Event, time: int, max_dtime: float, on_result: Callable[[P, int, int], None]
     ) -> None:
         """Stamp, expire and resolve the pairs for one log.
 
@@ -167,19 +223,19 @@ class Rules:
     """
 
     def __init__(self) -> None:
-        self._pairs = {True: Pairs(True), False: Pairs(False)}
-        self._waiting: List[Pair] = []
-        self._broken: List[Tuple[Pair, str]] = []
+        self._pairs: Dict[bool, Pairs[Rule]] = {True: Pairs(True), False: Pairs(False)}
+        self._waiting: List[Rule] = []
+        self._broken: List[Tuple[Rule, str]] = []
 
     def load(self, stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]]) -> None:
         """Replace the rules: (forward, trigger, implied) -> (max_observations,
         min_eval_true), with empty windows."""
         self._pairs = {True: Pairs(True), False: Pairs(False)}
         for (forward, trigger, implied), (n, k) in stored.items():
-            self._pairs[forward].add(Pair(forward, trigger, implied, n, k, rule=True))
+            self._pairs[forward].add(Rule(forward, trigger, implied, n, k))
         self._waiting = []
 
-    def add(self, rule: Pair) -> None:
+    def add(self, rule: Rule) -> None:
         rule.waiting = True
         self._waiting.append(rule)
         self._pairs[rule.forward].add(rule)
@@ -192,7 +248,7 @@ class Rules:
             rule.waiting = False
         self._waiting = []
 
-    def check(self, event: Event, time: int, max_dtime: float) -> List[Tuple[Pair, str]]:
+    def check(self, event: Event, time: int, max_dtime: float) -> List[Tuple[Rule, str]]:
         """Check the rules with one log; returns the broken rules with their
         counts."""
         self._broken = []
@@ -200,19 +256,15 @@ class Rules:
             self._pairs[forward].watch(event, time, max_dtime, self._check_rule)
         return self._broken
 
-    def _check_rule(self, rule: Pair, result: int, time: int) -> None:
+    def _check_rule(self, rule: Rule, result: int, time: int) -> None:
         rule.results.append(result)
         if result:
             return  # only a miss can break a rule
-        hits = sum(rule.results)
-        if len(rule.results) - hits > rule.max_observations - rule.min_eval_true:
-            counts = (
-                f"expected {rule.min_eval_true}/{rule.max_observations}, observed {hits}/{len(rule.results)}"
-            )
-            self._broken.append((rule, counts))
+        if rule.is_broken():
+            self._broken.append((rule, rule.counts()))
             rule.results.clear()
 
-    def __iter__(self) -> Iterator[Pair]:
+    def __iter__(self) -> Iterator[Rule]:
         return (rule for pairs in self._pairs.values() for rule in pairs)
 
 
@@ -240,15 +292,15 @@ class HypothesisManager:
     def __post_init__(self) -> None:
         self._random = random.Random(self.seed)  # nosec B311
         self._min_eval_true = min_eval_true(self.max_observations, self.p0, self.alpha)
-        self._hypotheses = {True: Pairs(True), False: Pairs(False)}
+        self._hypotheses: Dict[bool, Pairs[Hypothesis]] = {True: Pairs(True), False: Pairs(False)}
         self._rules = Rules()
         self._open = 0  # hypotheses not decided yet
         self._candidates: Deque[Tuple[Event, int]] = deque()
         self._last_seen: Dict[Event, int] = {}
         self._last_discard = -1.0
-        self._learned: List[Pair] = []
+        self._learned: List[Rule] = []
 
-    def learn(self, event: Event, time: int) -> List[Pair]:
+    def learn(self, event: Event, time: int) -> List[Rule]:
         """Observe, make and drop hypotheses with one log; returns the rules
         learned from it."""
         self._rules.release()
@@ -265,7 +317,7 @@ class HypothesisManager:
             self._candidates.append((event, time))
         return self._learned
 
-    def check(self, event: Event, time: int, learned_from_it: bool) -> List[Tuple[Pair, str]]:
+    def check(self, event: Event, time: int, learned_from_it: bool) -> List[Tuple[Rule, str]]:
         """Check the rules with one log, but not those just learned from it;
         returns the broken rules with their counts."""
         if not learned_from_it:
@@ -278,24 +330,18 @@ class HypothesisManager:
         """Replace the rules with the stored ones."""
         self._rules.load(stored)
 
-    def rules(self) -> Iterator[Pair]:
+    def rules(self) -> Iterator[Rule]:
         return iter(self._rules)
 
-    def _drop(self, hypothesis: Pair) -> None:
+    def _drop(self, hypothesis: Hypothesis) -> None:
         self._open -= 1
         self._hypotheses[hypothesis.forward].remove(hypothesis)
         hypothesis.listed = False
 
-    def _observe(self, hypothesis: Pair, result: int, time: int) -> None:
+    def _observe(self, hypothesis: Hypothesis, result: int, time: int) -> None:
         stability = hypothesis.observe(result, time)
         if result and stability == 1:
-            # the rule's own threshold comes from the hit rate seen in training,
-            # capped at p0 so that it allows at least the misses of the test
-            hit_rate = min(hypothesis.hits / hypothesis.observations, self.p0)
-            rule = Pair(
-                hypothesis.forward, hypothesis.trigger, hypothesis.implied, self.max_observations,
-                min_eval_true(self.max_observations, hit_rate, self.alpha), rule=True,
-            )
+            rule = hypothesis.to_rule(self.p0, self.alpha)
             hypothesis.stamps.clear()
             self._drop(hypothesis)
             # a restored or federated rule can already hold this pair
@@ -324,7 +370,7 @@ class HypothesisManager:
             if self._hypotheses[forward].has(trigger, implied) or self._rules.has(forward, trigger, implied):
                 continue
             self._hypotheses[forward].add(
-                Pair(forward, trigger, implied, self.max_observations, self._min_eval_true, time)
+                Hypothesis(forward, trigger, implied, self.max_observations, self._min_eval_true, time)
             )
             self._open += 1
 
@@ -464,7 +510,7 @@ class EventCorrelationDetector(TrackerDetector):
                 stored[pair] = (n, k)
         self._manager.load(stored)
 
-    def _save_rule(self, rule: Pair) -> None:
+    def _save_rule(self, rule: Rule) -> None:
         direction = "forward" if rule.forward else "back"
         key = [direction, rule.trigger, rule.implied, rule.max_observations, rule.min_eval_true]
         self.persistency.ingest_event(event_id=json.dumps(key), event_template="")
