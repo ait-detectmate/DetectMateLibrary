@@ -33,7 +33,6 @@ import logging
 import re
 import threading
 
-# Set time test mode for consistent timestamps
 time_test_mode()
 
 
@@ -108,7 +107,6 @@ def _missing(*reports, interval=10, combine_values=True):
     )}
 
 
-# alice and bob alternate from 1000 to 1009
 _ALTERNATING = [(1000 + i, "alice" if i % 2 == 0 else "bob") for i in range(10)]
 
 
@@ -127,7 +125,6 @@ def _pair_log(time, user=None, host=None):
     return log
 
 
-# alice logs in on web-1 and bob on web-2
 _PAIR_TRAINING = [
     (1000, "alice", "web-1"), (1001, "bob", "web-2"), (1002, "alice", "web-1"), (1003, "bob", "web-2")
 ]
@@ -404,7 +401,6 @@ class TestMissingValueDetectorCombineValues:
     def test_log_missing_a_variable_does_not_count_as_seen(self):
         """With combine_values, a log lacking one of the variables does not
         renew the tuple; without it, the variables it has are renewed."""
-        # from 1005 alice and bob keep logging in, without a host
         detection = [(t, "alice" if t % 2 else "bob", None) for t in range(1005, 1015)]
 
         combined = _pair_detector(combine_values=True)

@@ -71,30 +71,22 @@ class MissingValueDetector(VariableDetector):
         if isinstance(config, dict):
             config = MissingValueDetectorConfig.from_dict(config, name)
         super().__init__(name=name, config=config)
-        self.config: MissingValueDetectorConfig  # type narrowing for IDE
-        # Latest log time seen. Not part of the saved state: after a restart
-        # the first log is measured against the saved last-seen times.
+        self.config: MissingValueDetectorConfig
         self.latest_time = 0
         self._warned_no_time = False
 
-    # ---- trackers -----------------------------------------------------------
-
     def _event_data_kwargs(self) -> Optional[Dict[str, Any]]:
-        # with combine_values, one tracker per group holds tuples of values,
-        # as in the New Value Combo Detector
         return {"converter_function": get_combo} if self.config.combine_values else None
 
     def _auto_conf_kwargs(self) -> Optional[Dict[str, Any]]:
-        # the configure phase classifies individual variables, with the
-        # present/missing signal of add_value()
+        """Auto-config tracks individual variables (present/missing signal)."""
         return self._stability_kwargs()
 
     def _event_variables(self, input_: ParserSchema) -> List[Dict[str, Any]]:
+        """With combine_values, one group per complete instance, or ``[{}]`` if
+        there is none, so the event is still recorded as seen."""
         if not self.config.combine_values:
             return super()._event_variables(input_)
-        # every instance is its own tuple; an instance missing one of its
-        # variables is left out, and the empty group keeps the event recorded
-        # as seen
         return list(get_instance_variables(input_, self.config.events).values()) or [{}]
 
     def _global_groups(self, input_: ParserSchema) -> List[Dict[str, Any]]:
@@ -103,16 +95,12 @@ class MissingValueDetector(VariableDetector):
         if not self.config.combine_values:
             global_vars = get_global_variables(input_, self.config.global_instances)
             return [global_vars] if global_vars else []
-        # every global instance is its own tuple, as an event instance is; an
-        # instance missing one of its variables is left out
         groups: List[Dict[str, Any]] = []
         for instance in self.config.global_instances.values():
             names = list(instance.header_variables)
             if names and all(name in input_["headerVariables"] for name in names):
                 groups.append({name: input_["headerVariables"][name] for name in names})
         return groups
-
-    # ---- helpers ------------------------------------------------------------
 
     def _log_time(self, input_: ParserSchema) -> int:
         """Log time of ``input_`` in seconds; 0 when it has none."""
@@ -146,8 +134,6 @@ class MissingValueDetector(VariableDetector):
         """The store's lock, which ``export_state``, ``import_state`` and a
         running saver hold while they read or replace the stores."""
         return self.persistency._lock
-
-    # ---- federation ---------------------------------------------------------
 
     def _own_times(self) -> Dict[Tuple[Any, Any], Dict[str, Any]]:
         """This detector's last-seen and realert times, by event and key."""
@@ -234,7 +220,7 @@ class MissingValueDetector(VariableDetector):
                 last_seen: Dict[Any, int] = tracker.extra_state.get("last_seen", {})
                 for value, seen in last_seen.items():
                     if tracker.extra_state.get("realert_at", {}).get(value, 0) > self.latest_time:
-                        continue  # reported before and still within realert_interval
+                        continue
                     overdue = self.latest_time - seen - interval
                     if overdue > 0:
                         realert_at = tracker.extra_state.setdefault("realert_at", {})
@@ -244,8 +230,6 @@ class MissingValueDetector(VariableDetector):
                             f"Missing value: {value!r} overdue {overdue}s (interval {interval})"
                         )
         return found
-
-    # ---- auto-configuration -------------------------------------------------
 
     def add_value(self, tracker: SingleStabilityTracker, value: Any) -> None:
         """Add a value to the tracker (present/missing semantics).
@@ -260,13 +244,11 @@ class MissingValueDetector(VariableDetector):
         value, log_time = value
         interval = self.config.default_interval
         state = tracker.extra_state
-        # values not missing, with the log time they were last seen, in the
-        # order they were seen: oldest first while the logs come in time order
         present: "OrderedDict[Any, int]" = state.setdefault("present", OrderedDict())
         missing: Dict[Any, int] = state.setdefault("missing", {})
         last_seen = present.get(value, missing.get(value))
         if last_seen is not None and log_time <= last_seen:
-            tracker.change_series.append(False)  # an older log changes nothing
+            tracker.change_series.append(False)
             return
         now = state["latest"] = max(state.get("latest", log_time), log_time)
         change = value not in tracker.unique_set
@@ -275,7 +257,7 @@ class MissingValueDetector(VariableDetector):
             del missing[value]
         elif last_seen is not None:
             del present[value]
-            if log_time - last_seen > interval:  # back after a gap no step of the variable noticed
+            if log_time - last_seen > interval:
                 change = True
                 state["outages"] = state.get("outages", 0) + 1
         present[value] = log_time
@@ -293,8 +275,6 @@ class MissingValueDetector(VariableDetector):
         log_time = self._log_time(input_)
         if log_time <= 0:
             return
-        # as VariableDetector.configure, but every value comes with its log
-        # time: the add_value() hook gets no time of its own
         self.auto_conf_persistency.ingest_event(
             event_id=input_["eventID"],
             event_template=input_["template"],
@@ -304,9 +284,9 @@ class MissingValueDetector(VariableDetector):
         )
 
     def set_configuration(self) -> None:
-        """As VariableDetector.set_configuration, but a variable with a single
-        value is picked only if that value always came back within
-        default_interval: STATIC is decided before the changes are looked at."""
+        """As VariableDetector.set_configuration, but each picked variable is
+        monitored on its own, and a variable with a single value is picked only
+        if that value always came back within default_interval."""
         variables: Dict[Any, Any] = {}
         auto = self.config.auto_config_params
         for event_id, tracker in self.auto_conf_persistency.get_events_data().items():
@@ -315,7 +295,6 @@ class MissingValueDetector(VariableDetector):
             static = tracker.get_features_by_classification("STATIC") if auto.use_static_vars else []
             static = [name for name in static if not trackers[name].extra_state.get("outages")]
             if stable or static:
-                # one instance per variable, as rated: a tuple of one with combine_values
                 variables[event_id] = [(name,) for name in stable + static]
 
         self.config.events = generate_events_config(variables, self.name)
@@ -327,13 +306,10 @@ class MissingValueDetector(VariableDetector):
                 "The detector will produce no alerts."
             )
 
-    # ---- lifecycle (overrides base: every log checks all learned values) ----
-
     def train(self, input_: ParserSchema) -> None:  # type: ignore
         log_time = self._log_time(input_)
         if log_time <= 0:
             return
-        # as VariableDetector.train, but with combine_values each global instance is its own group
         for variables in self._event_variables(input_):
             self._ingest(input_, variables, input_["eventID"])
         for variables in self._global_groups(input_):
@@ -344,15 +320,14 @@ class MissingValueDetector(VariableDetector):
             self._mark_seen(monitored, log_time)
 
     def detect(self, input_: ParserSchema, output_: DetectorSchema) -> bool:  # type: ignore
+        """Check all learned values before marking this log's values as seen,
+        so a value returning after a long gap is reported on its own log."""
         log_time = self._log_time(input_)
         if log_time <= 0:
             return False
         monitored = self._monitored(input_)
         with self._state_lock():
             self.latest_time = max(self.latest_time, log_time)
-            # every log checks every learned value, before its own values are
-            # marked, so a value that returns after a long gap is reported on
-            # its own log
             found = self._overdue()
             self._mark_seen(monitored, log_time)
 
