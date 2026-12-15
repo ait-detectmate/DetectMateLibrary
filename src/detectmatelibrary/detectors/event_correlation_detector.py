@@ -1,4 +1,5 @@
 from detectmatelibrary.bases.base_detectors import TrackerDetector, TrackerDetectorConfig
+from detectmatelibrary.common._config import AutoConfigParams
 from detectmatelibrary.common._config._compile import get_configured_variables
 from detectmatelibrary.common._config._formats import EventsConfig
 from detectmatelibrary.schemas import ParserSchema, DetectorSchema
@@ -6,11 +7,13 @@ from detectmatelibrary.tools.logging import logger
 from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
 from abc import ABC, abstractmethod
-from collections import deque
+from collections import OrderedDict, defaultdict, deque
 from enum import Enum
 from functools import lru_cache
 from itertools import chain
-from typing import Any, Callable, Deque, Dict, Generic, Iterable, Iterator, List, Optional, Tuple, TypeVar
+from typing import (
+    Any, Callable, Deque, Dict, Generic, Iterable, Iterator, List, Optional, Set, Tuple, TypeVar
+)
 import json
 import math
 import random
@@ -23,6 +26,23 @@ Event = Tuple[Any, ...]
 StoredRules = Dict[Tuple[bool, Event, Event], Tuple[int, int]]
 
 HIT, MISS = 1, 0
+
+# The settings the configure phase picks while they are None, and their values without it.
+PICKED_SETTINGS = ("max_dtime", "max_observations", "dtime_discard")
+DEFAULT_MAX_DTIME = 5.0
+DEFAULT_MAX_OBSERVATIONS = 500
+DEFAULT_DTIME_DISCARD = 180.0
+# The fewest observations the configure phase picks: fewer would make rules out of a few hits.
+MIN_OBSERVATIONS = 10
+# An event that follows another in at least this share of the cases belongs to it; a fixed share,
+# as with p0 1.0 every follower would count as coming by chance.
+FOLLOW_SHARE = 0.9
+# The picked max_dtime holds this share of the delays of the events that belong together.
+FOLLOW_QUANTILE = 0.999
+# A hypothesis with this share of the training left can still reach min_eval_true hits.
+TRAINING_SHARE = 0.5
+# The picked dtime_discard is this many times the longest pause of a frequent event.
+DISCARD_PAUSES = 2.0
 
 
 def _probability_of_misses(misses: int, observations: int, p0: float) -> float:
@@ -358,16 +378,26 @@ class Rules:
         return self.forward_rules if forward else self.backward_rules
 
 
+class CorrelationAutoConfigParams(AutoConfigParams):
+    """Configure-phase input: how far apart the two events of a pair may be."""
+
+    max_dtime_limit: float = Field(
+        default=60.0,
+        ge=1,
+        description="Longest max_dtime the configure phase picks, in seconds of log time.",
+    )
+
+
 class EventCorrelationDetectorConfig(TrackerDetectorConfig):
     method_type: str = Field(
         default="event_correlation_detector", description="Indicates what type of method it is."
     )
-    max_dtime: float = Field(
-        default=5.0,
+    max_dtime: float | None = Field(
+        default=None,
         ge=0.01,
         description=(
             "Seconds of log time within which the second event of a pair must follow "
-            "(or precede) the first."
+            "(or precede) the first. None: the configure phase picks it; without one, 5."
         ),
     )
     max_hypotheses: int = Field(
@@ -391,14 +421,15 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
         description="Probability that a log is paired with all current candidates into new hypotheses.",
     )
     candidates_size: int = Field(default=10, ge=1, description="Candidates kept at most.")
-    max_observations: int = Field(
-        default=500,
+    max_observations: int | None = Field(
+        default=None,
         ge=2,
         le=1000,
         description=(
             "Observations a hypothesis is tested on before it becomes a rule or is dropped, "
             "and the number of recent checks a rule is judged on. At least 2 and at most 1000; "
-            "larger values can overflow the binomial test."
+            "larger values can overflow the binomial test. None: the configure phase picks it; "
+            "without one, 500."
         ),
     )
     p0: float = Field(
@@ -413,12 +444,13 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
         ge=0.01,
         description="Seconds of log time between the rounds that drop hypotheses no longer observed.",
     )
-    dtime_discard: float = Field(
-        default=180.0,
+    dtime_discard: float | None = Field(
+        default=None,
         ge=0.01,
         description=(
             "Seconds of log time without observations after which a hypothesis is dropped. "
-            "Must be >= eval_dtime."
+            "Must be >= eval_dtime. None: the configure phase picks it; without one, 180, "
+            "or eval_dtime if that is longer."
         ),
     )
     seed: int = Field(
@@ -426,9 +458,11 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
         description="Seed for the random hypothesis generation; the same seed and input give the same rules.",
     )
 
+    auto_config_params: CorrelationAutoConfigParams = CorrelationAutoConfigParams()
+
     @model_validator(mode="after")
     def _validate_discard_time(self) -> "EventCorrelationDetectorConfig":
-        if self.dtime_discard < self.eval_dtime:
+        if self.dtime_discard is not None and self.dtime_discard < self.eval_dtime:
             raise ValueError("dtime_discard must be >= eval_dtime")
         return self
 
@@ -439,10 +473,10 @@ class Hypotheses:
     def __init__(self, config: EventCorrelationDetectorConfig) -> None:
         self.forward_hypotheses: Pairs[Hypothesis] = Pairs(True)
         self.backward_hypotheses: Pairs[Hypothesis] = Pairs(False)
-        self.max_observations = config.max_observations
-        self.min_eval_true = min_eval_true(config.max_observations, config.p0, config.alpha)
+        self.max_observations = config.max_observations or DEFAULT_MAX_OBSERVATIONS
+        self.min_eval_true = min_eval_true(self.max_observations, config.p0, config.alpha)
         self.eval_dtime = config.eval_dtime
-        self.dtime_discard = config.dtime_discard
+        self.dtime_discard = config.dtime_discard or max(DEFAULT_DTIME_DISCARD, config.eval_dtime)
         self.open = 0
         self._last_discard = -1.0
 
@@ -494,7 +528,6 @@ class HypothesisGenerator:
     """Pairs each log with recent logs into new hypotheses."""
 
     def __init__(self, config: EventCorrelationDetectorConfig, hypotheses: Hypotheses, rules: Rules) -> None:
-        self.max_dtime = config.max_dtime
         self.max_hypotheses = config.max_hypotheses
         self.generation_prob = config.generation_prob
         self.generation_factor = config.generation_factor
@@ -517,9 +550,9 @@ class HypothesisGenerator:
             if self._is_new(forward, trigger, implied):
                 self._hypotheses.add(forward, trigger, implied, time)
 
-    def remember(self, event: Event, time: int) -> None:
-        """Keep the log as a candidate for the next logs."""
-        while self._oldest_is_outdated(time):
+    def remember(self, event: Event, time: int, max_dtime: float) -> None:
+        """Keep the log as a candidate for the logs of the next max_dtime."""
+        while self._oldest_is_outdated(time - max_dtime):
             self._candidates.popleft()
 
         if self._is_candidate():
@@ -534,8 +567,8 @@ class HypothesisGenerator:
         known = self._hypotheses.has(forward, trigger, implied) or self._rules.has(forward, trigger, implied)
         return not known
 
-    def _oldest_is_outdated(self, time: int) -> bool:
-        return bool(self._candidates) and self._candidates[0][1] < time - self.max_dtime
+    def _oldest_is_outdated(self, window_start: float) -> bool:
+        return bool(self._candidates) and self._candidates[0][1] < window_start
 
     def _is_candidate(self) -> bool:
         draw = self._random.uniform(0.0, 1.0)
@@ -546,7 +579,7 @@ class HypothesisManager:
     """Learns rules from hypotheses and checks the rules."""
 
     def __init__(self, config: EventCorrelationDetectorConfig) -> None:
-        self.max_dtime = config.max_dtime
+        self.max_dtime = config.max_dtime or DEFAULT_MAX_DTIME
         self.p0 = config.p0
         self.alpha = config.alpha
         self._hypotheses = Hypotheses(config)
@@ -566,7 +599,7 @@ class HypothesisManager:
         self._generator.generate(event, time)
         self._hypotheses.discard_idle(time, self._last_seen)
 
-        self._generator.remember(event, time)
+        self._generator.remember(event, time, self.max_dtime)
 
         return self._learned
 
@@ -640,6 +673,229 @@ class EventReader:
         )
 
 
+class FollowUps:
+    """Delays in seconds between events, up to limit.
+
+    Forward: from an event until each other event first follows it.
+    Backward: from the last time each other event came until this event.
+    """
+
+    def __init__(self, limit: float) -> None:
+        self.limit = limit
+        self.forward: Dict[Tuple[Event, Event], List[int]] = defaultdict(list)
+        self.backward: Dict[Tuple[Event, Event], List[int]] = defaultdict(list)
+        self._last_time: "OrderedDict[Event, int]" = OrderedDict()
+        self._followed: Dict[Event, Set[Event]] = {}
+
+    def add(self, event: Event, time: int) -> None:
+        self._forget_before(time - self.limit)
+        previous = self._last_time.pop(event, -math.inf)
+
+        self._add_forward(event, time)
+        self._add_backward(event, time, previous)
+
+        self._last_time[event] = time
+        self._followed[event] = set()
+
+    def items(self) -> Iterator[Tuple[Tuple[Event, Event], List[int]]]:
+        """The delays of each pair, forward and backward."""
+        return chain(self.forward.items(), self.backward.items())
+
+    def _add_forward(self, event: Event, time: int) -> None:
+        """The event follows each recent event that it did not follow yet."""
+        for trigger, seen in self._last_time.items():
+            if event not in self._followed[trigger]:
+                self._followed[trigger].add(event)
+                self.forward[(trigger, event)].append(time - seen)
+
+    def _add_backward(self, event: Event, time: int, previous: float) -> None:
+        """The events since the event came last precede it."""
+        for implied, seen in self._last_time.items():
+            if seen > previous:
+                self.backward[(event, implied)].append(time - seen)
+
+    def _forget_before(self, oldest: float) -> None:
+        while self._earliest_is_before(oldest):
+            event, _ = self._last_time.popitem(last=False)
+            del self._followed[event]
+
+    def _earliest_is_before(self, oldest: float) -> bool:
+        return bool(self._last_time) and next(iter(self._last_time.values())) < oldest
+
+
+class EventTiming:
+    """How often the events of the configure logs come, how long they pause,
+    and which events follow them."""
+
+    def __init__(self, limit: float) -> None:
+        self.logs = 0
+        self.counts: Dict[Event, int] = defaultdict(int)
+        self.pauses: Dict[Event, int] = {}
+        self.follow_ups = FollowUps(limit)
+        self._last_time: Dict[Event, int] = {}
+        self._first, self._latest = math.inf, -math.inf
+
+    def add(self, parsed: Optional[Tuple[Event, int]]) -> None:
+        """Count a configure log; one without event and time only as a log."""
+        self.logs += 1
+        if parsed is not None:
+            self._add_event(*parsed)
+
+    def typical_count(self) -> int:
+        """The count of the event that the median log belongs to."""
+        median = sum(self.counts.values()) // 2
+        for count in sorted(self.counts.values()):
+            median -= count
+            if median < 0:
+                return count
+        return 0
+
+    def longest_pause(self, min_count: float) -> Optional[int]:
+        """The longest pause of an event that comes min_count times or more."""
+        pauses = [pause for event, pause in self.pauses.items() if self.counts[event] >= min_count]
+        return max(pauses, default=None)
+
+    def comes_by_chance(self, event: Event, delay: int) -> bool:
+        """The event comes within delay seconds by chance, at its rate.
+
+        By chance means in at least 1 - FOLLOW_SHARE of the cases, with
+        chance = 1 - exp(-rate * delay).
+        """
+        rate = self.counts[event] / max(1.0, self._latest - self._first)
+        chance = 1 - math.exp(-rate * max(1, delay))
+        return chance >= 1 - FOLLOW_SHARE
+
+    def _add_event(self, event: Event, time: int) -> None:
+        """An event that is older than the latest one changes no pause and no
+        delay."""
+        self.counts[event] += 1
+        if time < self._latest:
+            return
+
+        if event in self._last_time:
+            self.pauses[event] = max(self.pauses.get(event, 0), time - self._last_time[event])
+        self._last_time[event] = time
+        self.follow_ups.add(event, time)
+        self._first, self._latest = min(self._first, time), time
+
+
+def _belong_together(
+    timing: EventTiming, pair: Tuple[Event, Event], delays: List[int], min_count: float
+) -> bool:
+    """The trigger comes often enough for a rule, and the implied event follows
+    it often enough and not by chance."""
+    trigger, implied = pair
+    frequent = timing.counts[trigger] >= min_count
+    often = len(delays) >= FOLLOW_SHARE * timing.counts[trigger]
+    return frequent and often and not timing.comes_by_chance(implied, max(delays))
+
+
+def pick_window(timing: EventTiming, min_count: float) -> Optional[float]:
+    """Seconds that hold FOLLOW_QUANTILE of the delays of the events that
+    belong together, at least 1."""
+    delays: List[int] = []
+    for pair, found in timing.follow_ups.items():
+        if _belong_together(timing, pair, found, min_count):
+            delays += found
+    if not delays:
+        return None
+
+    delays.sort()
+    quantile = int(FOLLOW_QUANTILE * (len(delays) - 1))
+    return float(max(1, delays[quantile]))
+
+
+def observations_for(occurrences: float, p0: float, alpha: float) -> int:
+    """The largest max_observations up to the default whose min_eval_true is at
+    most occurrences, at least MIN_OBSERVATIONS."""
+    candidates = range(MIN_OBSERVATIONS, DEFAULT_MAX_OBSERVATIONS + 1)
+    fitting = [n for n in candidates if min_eval_true(n, p0, alpha) <= occurrences]
+    return max(fitting, default=MIN_OBSERVATIONS)
+
+
+def training_scale(config: EventCorrelationDetectorConfig, configure_logs: int) -> float:
+    """How many training logs there are per configure log.
+
+    With use_config_data_as_training, the configure logs are trained on
+    again; data_use_training adds more logs.
+    """
+    reused = configure_logs if config.use_config_data_as_training else 0
+    return (reused + (config.data_use_training or 0)) / configure_logs
+
+
+def pick_settings(timing: EventTiming, config: EventCorrelationDetectorConfig) -> Dict[str, float]:
+    """The settings left at None, measured on the configure logs.
+
+    Nothing is picked without events that have a time, or without
+    training.
+    """
+    if not timing.counts:
+        return {}
+    scale = training_scale(config, timing.logs)
+    if not scale:
+        return {}
+
+    occurrences = timing.typical_count() * scale * TRAINING_SHARE
+    observations = config.max_observations or observations_for(occurrences, config.p0, config.alpha)
+    min_count = min_eval_true(observations, config.p0, config.alpha) / scale
+
+    pause = timing.longest_pause(min_count)
+    measured = {
+        "max_dtime": pick_window(timing, min_count),
+        "max_observations": observations,
+        "dtime_discard": None if pause is None else max(DISCARD_PAUSES * pause, config.eval_dtime),
+    }
+    return {
+        setting: value for setting, value in measured.items()
+        if value is not None and getattr(config, setting) is None
+    }
+
+
+class ConfigurePhase:
+    """Measures the configure logs and writes the settings left at None."""
+
+    def __init__(self, name: str, config: EventCorrelationDetectorConfig) -> None:
+        self.name = name
+        self.config = config
+        self._timing = EventTiming(config.auto_config_params.max_dtime_limit)
+
+    def has_settings_to_pick(self) -> bool:
+        return bool(self._unset_settings())
+
+    def measure(self, parsed: Optional[Tuple[Event, int]]) -> None:
+        self._timing.add(parsed)
+
+    def write_picked_settings(self) -> None:
+        """Write the measured settings into the config and start over."""
+        picked = pick_settings(self._timing, self.config)
+        self._log(picked)
+
+        for setting, value in picked.items():
+            setattr(self.config, setting, value)
+        self._timing = EventTiming(self.config.auto_config_params.max_dtime_limit)
+
+    def _unset_settings(self) -> List[str]:
+        return [setting for setting in PICKED_SETTINGS if getattr(self.config, setting) is None]
+
+    def _log(self, picked: Dict[str, float]) -> None:
+        kept = [setting for setting in self._unset_settings() if setting not in picked]
+        if kept:
+            logger.warning(
+                f"[{self.name}] auto_config found no event in the configure logs that comes "
+                f"often enough for a rule; keeping the defaults of {', '.join(kept)}."
+            )
+
+        if picked.get("max_observations") == MIN_OBSERVATIONS:
+            logger.warning(
+                f"[{self.name}] auto_config picked max_observations={MIN_OBSERVATIONS}, "
+                "the smallest it picks: the training may be too short for rules."
+            )
+
+        if picked:
+            values = ", ".join(f"{setting}={value}" for setting, value in picked.items())
+            logger.debug(f"[{self.name}] auto_config picked {values}.")
+
+
 def _alert_details(broken: List[Tuple[Rule, str]]) -> Dict[str, str]:
     """The alert text of each broken rule, keyed by the rule."""
     details: Dict[str, List[str]] = {}
@@ -669,6 +925,7 @@ class EventCorrelationDetector(TrackerDetector):
         super().__init__(name=name, config=config)
         self.config: EventCorrelationDetectorConfig
         self._reader = EventReader(self.name, self.config, self._time_handler)
+        self._configure_phase = ConfigurePhase(self.name, self.config)
 
     @override
     def _sync_from_state(self) -> None:
@@ -678,6 +935,17 @@ class EventCorrelationDetector(TrackerDetector):
     def _save_rule(self, rule: Rule) -> None:
         key = [rule.direction, rule.trigger, rule.implied, rule.max_observations, rule.min_eval_true]
         self.persistency.ingest_event(event_id=json.dumps(key), event_template="")
+
+    def configure(self, input_: ParserSchema) -> None:  # type: ignore
+        if self._configure_phase.has_settings_to_pick():
+            self._configure_phase.measure(self._reader.read(input_))
+
+    def set_configuration(self) -> None:
+        self._configure_phase.write_picked_settings()
+        self.config.auto_config = False
+
+        self._manager = HypothesisManager(self.config)
+        self._sync_from_state()
 
     def train(self, input_: ParserSchema) -> None:  # type: ignore
         parsed = self._reader.read(input_)

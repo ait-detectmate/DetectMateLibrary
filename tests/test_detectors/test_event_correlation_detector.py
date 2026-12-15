@@ -4,6 +4,7 @@ This module tests the EventCorrelationDetector implementation including:
 - Configuration, initialization and the binomial test threshold
 - Pairs, hypotheses and rules: which stamp a log resolves, and when a
   hypothesis is stable or unstable and a rule is broken
+- The configure phase: follow-ups, timing and the settings it picks
 - Training and detection of rules in both directions, also with variables
 - Saved state, federation and end-to-end regression on audit.log
 """
@@ -12,11 +13,19 @@ from detectmatelibrary.detectors.event_correlation_detector import (
     MISS,
     EventCorrelationDetector,
     EventCorrelationDetectorConfig,
+    EventTiming,
+    FollowUps,
+    Hypotheses,
     Hypothesis,
+    HypothesisManager,
     PairStatus,
     Rule,
     Rules,
     min_eval_true,
+    observations_for,
+    pick_settings,
+    pick_window,
+    training_scale,
 )
 from detectmatelibrary.helper.from_to import From
 from detectmatelibrary.helper.select_component import selectComponent
@@ -39,11 +48,11 @@ EPOCH = 1_700_000_000
 STRICT = {"max_observations": 5, "p0": 1.0}
 
 
-def _detector(training=None, name="EventCorrelationDetector", events=None, **params):
+def _detector(training=None, name="EventCorrelationDetector", events=None, auto_config=False, **params):
     """A detector trained on its first `training` logs, seed 0."""
     config = {
         "method_type": "event_correlation_detector",
-        "auto_config": False,
+        "auto_config": auto_config,
         "params": {"seed": 0, "data_use_training": training, **params},
     }
     if events is not None:
@@ -87,18 +96,45 @@ def _event_3_in_second_cycle(cycle, event_id):
     return (cycle, event_id) == (1, 3)
 
 
-def _pairs(count, start=EPOCH, missing=(), events=(1, 2)):
-    """Event 1 and, a second later, event 2, every 10 seconds; event 2 is
-    missing from the pairs numbered in `missing`.
+def _pairs(count, start=EPOCH, missing=(), events=(1, 2), period=10, delay=1):
+    """Event 1 and, `delay` seconds later, event 2, every `period` seconds;
+    event 2 is missing from the pairs numbered in `missing`.
 
     Returns (lines, next time).
     """
     first, second = events
     lines = []
     for number in range(count):
-        time = start + 10 * number
-        lines += [(first, time)] if number in missing else [(first, time), (second, time + 1)]
-    return lines, start + 10 * count
+        time = start + period * number
+        lines += [(first, time)] if number in missing else [(first, time), (second, time + delay)]
+    return lines, start + period * count
+
+
+def _slow_pairs():
+    """Event 2 seven seconds after event 1, every ten minutes: with the
+    defaults (5 s, 180 s, 439 hits) no rule can be learned from it."""
+    return _pairs(40, period=600, delay=7)
+
+
+def _auto_detector(**params):
+    """A detector that picks its settings from its first 80 logs."""
+    return _detector(auto_config=True, data_use_configure=80, **params)
+
+
+def _timing(lines, limit=60.0):
+    """The timing of (eventID, time) lines, as the configure phase measures
+    it."""
+    timing = EventTiming(limit)
+    for event_id, time in lines:
+        timing.add(((event_id,), time))
+    return timing
+
+
+def _follow_ups(lines, limit=60.0):
+    follow_ups = FollowUps(limit)
+    for event_id, time in lines:
+        follow_ups.add((event_id,), time)
+    return follow_ups
 
 
 def _run(detector, lines):
@@ -123,22 +159,37 @@ def _rules(detector):
     return {(direction, trigger[0], implied[0], k) for direction, trigger, implied, k in detector.get_rules()}
 
 
+def _settings(detector):
+    """The settings the configure phase picks: max_dtime, max_observations
+    and dtime_discard."""
+    config = detector.config
+    return config.max_dtime, config.max_observations, config.dtime_discard
+
+
 class TestEventCorrelationDetectorConfig:
     """Test the configuration."""
 
     def test_default_values(self):
         config = EventCorrelationDetectorConfig()
         assert config.method_type == "event_correlation_detector"
-        assert config.max_dtime == 5.0
+        assert (config.max_dtime, config.max_observations, config.dtime_discard) == (None, None, None)
         assert (config.max_hypotheses, config.candidates_size) == (1000, 10)
         assert (config.generation_prob, config.generation_factor) == (1.0, 1.0)
-        assert (config.max_observations, config.p0, config.alpha) == (500, 0.9, 0.05)
-        assert (config.eval_dtime, config.dtime_discard) == (120.0, 180.0)
+        assert (config.p0, config.alpha) == (0.9, 0.05)
+        assert config.eval_dtime == 120.0
         assert config.seed == 0
+        assert config.auto_config_params.max_dtime_limit == 60.0
+
+    def test_unset_settings_fall_back_to_the_defaults(self):
+        config = EventCorrelationDetectorConfig()
+        hypotheses = Hypotheses(config)
+        assert HypothesisManager(config).max_dtime == 5.0
+        assert (hypotheses.max_observations, hypotheses.dtime_discard) == (500, 180.0)
+        assert Hypotheses(EventCorrelationDetectorConfig(eval_dtime=600)).dtime_discard == 600
 
     @pytest.mark.parametrize("params", [
         {"p0": 1.5}, {"alpha": -0.1}, {"generation_factor": 2.0}, {"max_observations": 1},
-        {"max_observations": 1001}, {"max_dtime": 0.0},
+        {"max_observations": 1001}, {"max_dtime": 0.0}, {"auto_config_params": {"max_dtime_limit": 0.5}},
         {"dtime_discard": 60.0},  # below eval_dtime
     ])
     def test_invalid_values_are_rejected(self, params):
@@ -246,6 +297,103 @@ class TestPair:
         pair.stamps.append(1)
         assert not pair.resolve_oldest_stamp(window_start=5)
         assert list(pair.stamps) == [1]
+
+
+class TestFollowUps:
+    """Which event follows or precedes another, and how long it takes."""
+
+    def test_forward_partner_is_the_first_event_before_the_trigger_comes_again(self):
+        follow_ups = _follow_ups([(1, 0), (2, 1), (2, 2), (1, 3), (2, 5)])
+        assert follow_ups.forward[((1,), (2,))] == [1, 2]
+
+    def test_backward_partner_is_the_last_event_since_the_trigger_came(self):
+        follow_ups = _follow_ups([(1, 0), (1, 2), (2, 3), (2, 6)])
+        assert follow_ups.backward[((2,), (1,))] == [1]
+
+    def test_partners_beyond_the_limit_are_not_counted(self):
+        follow_ups = _follow_ups([(1, 0), (2, 61)])
+        assert not follow_ups.forward and not follow_ups.backward
+
+
+class TestEventTiming:
+    """How often the events of the configure logs come and how long they
+    pause."""
+
+    def test_typical_count_ignores_rare_events(self):
+        lines, time = _ring(3, 40, 1)
+        assert _timing(lines + [(4, time)]).typical_count() == 40
+
+    def test_typical_count_without_events_is_zero(self):
+        assert _timing([]).typical_count() == 0
+
+    def test_longest_pause_counts_only_frequent_events(self):
+        lines, time = _ring(3, 40, 1)
+        timing = _timing(lines + [(4, time), (4, time + 5000)])
+        assert timing.longest_pause(min_count=10) == 3
+        assert timing.longest_pause(min_count=1) == 5000
+
+    def test_older_logs_change_no_pause_and_no_delay(self):
+        timing = _timing([(1, 100), (2, 101), (1, 50), (2, 40), (1, 110)])
+        assert timing.counts == {(1,): 3, (2,): 2}
+        assert timing.pauses == {(1,): 10}
+        assert dict(timing.follow_ups.forward) == {((1,), (2,)): [1], ((2,), (1,)): [9]}
+
+
+class TestSettingsPicking:
+    """How the configure phase turns the timing into settings."""
+
+    def test_window_holds_the_follow_ups_of_events_that_belong_together(self):
+        lines, _ = _slow_pairs()
+        assert pick_window(_timing(lines), min_count=10) == 7
+
+        late = list(lines)
+        for index in range(19, len(late), 20):  # event 2 of every tenth pair comes after 20 seconds
+            event_id, time = late[index]
+            late[index] = (event_id, time + 13)
+        assert pick_window(_timing(late), min_count=10) == 20
+
+    def test_a_partner_that_comes_by_chance_does_not_widen_the_window(self):
+        """Event 3 comes every 30 seconds, so it follows anything by chance."""
+        lines, time = _slow_pairs()
+        noise = [(3, second) for second in range(EPOCH + 15, time, 30)]
+        timing = _timing(sorted(lines + noise, key=lambda line: line[1]))
+        assert pick_window(timing, min_count=10) == 7
+
+    def test_window_without_pairs_is_none(self):
+        lines, _ = _ring(1, 20, 10)
+        assert pick_window(_timing(lines), min_count=10) is None
+
+    @pytest.mark.parametrize("occurrences, p0, expected", [(20, 0.9, 25), (115, 0.9, 134), (20, 1.0, 20)])
+    def test_observations_are_the_most_that_fit_the_occurrences(self, occurrences, p0, expected):
+        assert observations_for(occurrences, p0, alpha=0.05) == expected
+
+    def test_observations_are_at_least_ten(self):
+        assert observations_for(5, p0=0.9, alpha=0.05) == 10
+
+    @pytest.mark.parametrize("reuse, training, scale", [(True, 40, 2), (False, 40, 1), (False, None, 0)])
+    def test_training_scale_counts_reused_configure_logs(self, reuse, training, scale):
+        config = EventCorrelationDetectorConfig(use_config_data_as_training=reuse, data_use_training=training)
+        assert training_scale(config, configure_logs=40) == scale
+
+    def test_observations_fit_half_the_training_occurrences(self):
+        """Event 1 comes 40 times, so a hypothesis has 20 more chances: 25
+        observations need 20 hits."""
+        picked = pick_settings(_timing(_slow_pairs()[0]), EventCorrelationDetectorConfig())
+        assert picked == {"max_dtime": 7, "max_observations": 25, "dtime_discard": 1200}
+
+    def test_settings_you_set_are_not_picked(self):
+        config = EventCorrelationDetectorConfig(max_observations=10, data_use_training=80)
+        picked = pick_settings(_timing(_slow_pairs()[0]), config)
+        assert "max_observations" not in picked
+        assert picked["max_dtime"] == 7
+
+    def test_discard_time_is_at_least_eval_dtime(self):
+        config = EventCorrelationDetectorConfig(eval_dtime=1500)
+        assert pick_settings(_timing(_slow_pairs()[0]), config)["dtime_discard"] == 1500
+
+    def test_nothing_is_picked_without_training(self):
+        config = EventCorrelationDetectorConfig(use_config_data_as_training=False)
+        assert pick_settings(_timing(_slow_pairs()[0]), config) == {}
 
 
 class TestEventCorrelationDetectorTraining:
@@ -391,6 +539,62 @@ class TestEventCorrelationDetectorDetection:
         assert _keys(found) == {2: {"EventID 1 -> EventID 2"}}
 
 
+class TestEventCorrelationDetectorAutoConfig:
+    """Test the configure phase, which picks max_dtime, max_observations and
+    dtime_discard."""
+
+    def test_defaults_learn_no_rule(self):
+        lines, _ = _slow_pairs()
+        detector = _detector(training=len(lines))
+        _run(detector, lines)
+        assert detector.get_rules() == []
+
+    def test_configure_phase_picks_the_settings(self):
+        detector = _auto_detector()
+        lines, time = _slow_pairs()
+        _run(detector, lines + [(1, time)])
+        assert _settings(detector) == (7, 25, 1200)
+        assert detector.config.auto_config is False
+
+    def test_rules_are_learned_without_hand_set_parameters(self):
+        detector = _auto_detector()
+        lines, time = _slow_pairs()
+        _run(detector, lines + [(1, time)])
+        assert _rules(detector) == {("forward", 1, 2, 20), ("back", 2, 1, 20)}
+
+    def test_values_you_set_are_kept(self):
+        detector = _auto_detector(max_dtime=3, max_observations=10)
+        lines, time = _slow_pairs()
+        _run(detector, lines + [(1, time)])
+        assert _settings(detector) == (3, 10, 1200)
+
+    def test_configure_phase_without_time_keeps_the_defaults(self, caplog):
+        detector = _auto_detector()
+        with caplog.at_level(logging.WARNING):
+            for _ in range(81):
+                detector.process(_log(1, ""))
+        assert _settings(detector) == (None, None, None)
+        assert sum("keeping the defaults" in message for message in caplog.messages) == 1
+
+    def test_short_training_is_reported(self, caplog):
+        detector = _detector(auto_config=True, data_use_configure=20)
+        lines, _ = _slow_pairs()
+        with caplog.at_level(logging.WARNING):
+            _run(detector, lines[:21])
+        assert detector.config.max_observations == 10
+        assert sum("training may be too short" in message for message in caplog.messages) == 1
+
+    def test_configuration_replays_with_auto_config_off(self):
+        detector = _auto_detector()
+        lines, time = _slow_pairs()
+        _run(detector, lines + [(1, time)])
+        replay = EventCorrelationDetector(config=detector.config.to_dict("EventCorrelationDetector"))
+        _run(replay, lines + [(1, time)])
+        assert replay.config.auto_config is False
+        assert _settings(replay) == _settings(detector)
+        assert replay.get_rules() == detector.get_rules() != []
+
+
 class TestEventCorrelationDetectorState:
     """Only the rules are saved: hypotheses, pending checks and rule windows start empty."""
 
@@ -525,6 +729,19 @@ class TestEventCorrelationDetectorEndToEnd:
             detector.train(log)
 
         assert _detected_ids(detector, logs[TRAIN_UNTIL:]) == _AUDIT_ALERTS
+
+    @pytest.mark.ignored
+    def test_audit_log_anomalies_with_auto_config(self):
+        """The configure phase picks the settings from the first 1800 logs,
+        which are then only trained on, as with _audit_detector()."""
+        parser = MatcherParser(config=_PARSER_CONFIG)
+        detector = _detector(events=_AUDIT_EVENTS, auto_config=True, p0=1.0, data_use_configure=TRAIN_UNTIL)
+
+        logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
+        found = {log["logID"] for log in logs if detector.process(log) is not None}
+
+        assert _settings(detector) == (20, 118, 3610)
+        assert found == _AUDIT_ALERTS
 
     @pytest.mark.ignored
     def test_audit_log_anomalie_fed(self):
