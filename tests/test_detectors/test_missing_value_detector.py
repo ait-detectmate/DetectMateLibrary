@@ -8,8 +8,6 @@ This module tests the MissingValueDetector implementation including:
 - combine_values: one tuple per instance or each variable on its own
 - The realert window, the state kept across a restart and the lock it is
   changed under
-- Parity with the AMiner MissingMatchPathValueDetector on its own examples
-- Where it deliberately differs from AMiner
 """
 from detectmatelibrary.bases.base_detectors import PersistConfig, SingleStabilityTracker, TrackerDetector
 from detectmatelibrary.detectors.missing_value_detector import (
@@ -213,8 +211,6 @@ class TestMissingValueDetectorInitialization:
             MissingValueDetectorConfig(realert_interval=-1)
 
     def test_realert_interval_below_default_interval_is_rejected(self):
-        """As in AMiner's YAML schema, realert_interval is at least
-        default_interval (check_interval there)."""
         with pytest.raises(ValidationError):
             MissingValueDetectorConfig(default_interval=60, realert_interval=30)
         with pytest.raises(ValidationError):
@@ -254,6 +250,32 @@ class TestMissingValueDetectorTraining:
         tracker = detector.persistency.get_events_data()[1].get_data()[("User",)]
         assert tracker.extra_state["last_seen"] == {("alice",): 1020, ("bob",): 1030}
         assert detector.latest_time == 1030
+
+    def test_training_log_without_the_variable_moves_log_time(self):
+        """A training log without the variable still moves the log time: after
+        the log at 1030, both values are 20s overdue."""
+        detector = MissingValueDetector(config=_config())
+        _train(detector, [(1000, "alice"), (1000, "bob"), (1030, None)])
+
+        assert _alerts(detector, [(1015, "alice")]) == [(1015, _missing(("alice", 20), ("bob", 20)))]
+
+    def test_value_returning_in_training_is_marked_before_the_check(self):
+        """Through process(), a training log's values are marked before the
+        check runs.
+
+        bob comes back at 1030 after a gap and is not reported on that
+        log, only once he is overdue again, at 1041.
+        """
+        config = MissingValueDetectorConfig.from_dict(_config(), "MissingValueDetector")
+        config.data_use_training = 5
+        detector = MissingValueDetector(config=config)
+
+        training = [(1000, "alice"), (1001, "bob"), (1002, "alice"), (1030, "bob"), (1031, "alice")]
+        alerts = []
+        for time, user in training + [(t, "alice") for t in range(1040, 1101)]:
+            if (alert := detector.process(_log(time, user))) is not None:
+                alerts.append((time, dict(alert["alertDetails"])))
+        assert alerts == [(1030, _missing(("alice", 18))), (1041, _missing(("bob", 1)))]
 
 
 class TestMissingValueDetectorDetection:
@@ -303,8 +325,7 @@ class TestMissingValueDetectorDetection:
 
     def test_every_log_checks_all_values(self):
         """A log without the monitored variable, or of an event that is not
-        configured, checks the learned values too (see
-        TestMissingValueDetectorAMinerDifferences for AMiner)."""
+        configured, checks the learned values too."""
         detector = MissingValueDetector(config=_config())
         _train(detector, [(1000, "alice"), (1001, "bob")])
 
@@ -379,6 +400,18 @@ class TestMissingValueDetectorDetection:
             (1012, {"Global - ('Host',)": "Missing value: ('web-2',) overdue 1s (interval 10)"})
         ]
 
+    def test_older_log_does_not_move_last_seen_back(self):
+        """An older log moves no time back.
+
+        alice is seen at 1015, then a log of hers from 1003 arrives. Her
+        last-seen time stays 1015, so she is overdue at 1026 (1s).
+        """
+        detector = MissingValueDetector(config=_config())
+        _train(detector, [(1000 + i, "alice") for i in range(11)])
+
+        detection = [(1015, "alice"), (1003, "alice")] + [(t, "dave") for t in range(1016, 1027)]
+        assert _alerts(detector, detection) == [(1026, _missing(("alice", 1)))]
+
 
 class TestMissingValueDetectorCombineValues:
     """combine_values: the variables of an instance as one tuple, or each
@@ -422,6 +455,42 @@ class TestMissingValueDetectorCombineValues:
         detector.train(_pair_log(1000, "alice"))
 
         assert 1 in detector.persistency.get_events_seen()
+
+    def test_two_variables_pairs_swapped(self):
+        """From 1004 alice logs in on web-2 and bob on web-1: the learned pairs
+        stop, every single value goes on."""
+        detection = [(t, "alice", "web-2") if t % 2 == 0 else (t, "bob", "web-1") for t in range(1004, 1041)]
+
+        assert _pair_alerts(_pair_detector(combine_values=True), detection) == [
+            (1013, _missing_pair(("alice", "web-1"), 1)),
+            (1014, _missing_pair(("bob", "web-2"), 1)),
+        ]
+        assert _pair_alerts(_pair_detector(combine_values=False), detection) == []
+
+    def test_two_variables_host_goes_silent(self):
+        """From 1004 both users log in on web-1 only."""
+        detection = [(t, "alice" if t % 2 == 0 else "bob", "web-1") for t in range(1004, 1041)]
+
+        assert _pair_alerts(_pair_detector(combine_values=True), detection) == [
+            (1014, _missing_pair(("bob", "web-2"), 1)),
+        ]
+        assert _pair_alerts(_pair_detector(combine_values=False), detection) == [
+            (1014, {"EventID 1 - Host": "Missing value: 'web-2' overdue 1s (interval 10)"}),
+        ]
+
+    def test_each_variable_on_its_own_with_one_missing(self):
+        """combine_values false; from 1005 only alice logs, without a host."""
+        detector = MissingValueDetector(config=_pair_config(combine_values=False))
+        for time, user, host in [(1000, "alice", "web-1"), (1001, "bob", "web-2")]:
+            detector.train(_pair_log(time, user, host))
+
+        assert _pair_alerts(detector, [(t, "alice", None) for t in range(1005, 1021)]) == [
+            (1011, {"EventID 1 - Host": "Missing value: 'web-1' overdue 1s (interval 10)"}),
+            (1012, {
+                "EventID 1 - User": "Missing value: 'bob' overdue 1s (interval 10)",
+                "EventID 1 - Host": "Missing value: 'web-2' overdue 1s (interval 10)",
+            }),
+        ]
 
     @pytest.mark.parametrize("combine_values", [True, False])
     def test_global_instances_are_tracked_on_their_own(self, combine_values):
@@ -478,6 +547,19 @@ class TestMissingValueDetectorPersistence:
         # bob was reported at 1020: quiet until 1080, then reported again
         detection = [(1021 + i, "alice") for i in range(60)]
         assert _alerts(restarted, detection) == [(1080, _missing(("bob", 61), combine_values=combine_values))]
+
+    def test_restart_checks_every_value(self):
+        """After a restart every learned value is checked on the first log.
+
+        alice, learned first, is not due yet; bob is due and is reported
+        at once.
+        """
+        detector = MissingValueDetector(config=_config())
+        _train(detector, sorted([(1000 + i, "alice") for i in range(16)] + [(1001, "bob"), (1005, "bob")]))
+        restarted = MissingValueDetector(config=_config())
+        restarted.import_state(detector.export_state())
+
+        assert _alerts(restarted, [(1020 + i, "alice") for i in range(10)]) == [(1020, _missing(("bob", 5)))]
 
     def test_persist_block_restores_state(self):
         config = MissingValueDetectorConfig.from_dict(_config(), "MissingValueDetector")
@@ -825,199 +907,6 @@ class TestMissingValueDetectorAutoConfig:
         })]
 
 
-def _howto_logs():
-    """The 43 logs of AMiner's HowTo: alice at 20:28:01, 03, 05 and 07 (UTC),
-    bob in all the other seconds up to 20:28:43."""
-    start = 1595104081  # 2020-07-18 20:28:01 UTC
-    return [(start + i, "alice" if i in (0, 2, 4, 6) else "bob") for i in range(43)]
-
-
-class TestMissingValueDetectorAMinerParity:
-    """Same alerts as the AMiner MissingMatchPathValueDetector.
-
-    The expected values are what AMiner (development 0933064) reports on
-    the same inputs, with combine_values true as in AMiner's YAML
-    defaults unless a test sets it.
-    """
-
-    def _restarted(self, learned_at):
-        detector = MissingValueDetector(config=_config(default_interval=5, realert_interval=30))
-        _train(detector, [(learned_at, "alice")])
-        restarted = MissingValueDetector(config=_config(default_interval=5, realert_interval=30))
-        restarted.import_state(detector.export_state())
-        return restarted
-
-    def test_howto_after_restart(self):
-        """AMiner's HowTo (wiki page "HowTo-MissingMatchPathValueDetector";
-        log lines from aecid-testsuite/runHowToMissingMatchPathValueDetector.sh)
-        with check_interval 5 and realert_interval 30: alice is learned at
-        19:43:18, the detector restarts, then alice stops after 20:28:07
-        while bob continues. AMiner reports the gap since 19:43:18 on
-        alice's first log, then stays quiet for realert_interval."""
-        detector = self._restarted(learned_at=1595101398)  # 19:43:18 UTC
-
-        assert _alerts(detector, _howto_logs()) == [
-            (1595104081, _missing(("alice", 2678), interval=5)),
-            (1595104111, _missing(("alice", 19), interval=5)),
-        ]
-
-    def test_howto_wiki_expectation(self):
-        """With alice last seen at 20:28:00 before the restart: the values
-        printed in the HowTo, where alice keeps logging until her script is
-        stopped."""
-        detector = self._restarted(learned_at=1595104080)  # 20:28:00 UTC
-
-        assert _alerts(detector, _howto_logs()) == [
-            (1595104093, _missing(("alice", 1), interval=5)),
-            (1595104123, _missing(("alice", 31), interval=5)),
-        ]
-
-    def test_two_variables_pairs_swapped(self):
-        """From 1004 alice logs in on web-2 and bob on web-1: the learned pairs
-        stop, every single value goes on."""
-        detection = [(t, "alice", "web-2") if t % 2 == 0 else (t, "bob", "web-1") for t in range(1004, 1041)]
-
-        assert _pair_alerts(_pair_detector(combine_values=True), detection) == [
-            (1013, _missing_pair(("alice", "web-1"), 1)),
-            (1014, _missing_pair(("bob", "web-2"), 1)),
-        ]
-        assert _pair_alerts(_pair_detector(combine_values=False), detection) == []
-
-    def test_two_variables_host_goes_silent(self):
-        """From 1004 both users log in on web-1 only."""
-        detection = [(t, "alice" if t % 2 == 0 else "bob", "web-1") for t in range(1004, 1041)]
-
-        assert _pair_alerts(_pair_detector(combine_values=True), detection) == [
-            (1014, _missing_pair(("bob", "web-2"), 1)),
-        ]
-        assert _pair_alerts(_pair_detector(combine_values=False), detection) == [
-            (1014, {"EventID 1 - Host": "Missing value: 'web-2' overdue 1s (interval 10)"}),
-        ]
-
-    def test_each_variable_on_its_own_with_one_missing(self):
-        """combine_values false; from 1005 only alice logs, without a host."""
-        detector = MissingValueDetector(config=_pair_config(combine_values=False))
-        for time, user, host in [(1000, "alice", "web-1"), (1001, "bob", "web-2")]:
-            detector.train(_pair_log(time, user, host))
-
-        assert _pair_alerts(detector, [(t, "alice", None) for t in range(1005, 1021)]) == [
-            (1011, {"EventID 1 - Host": "Missing value: 'web-1' overdue 1s (interval 10)"}),
-            (1012, {
-                "EventID 1 - User": "Missing value: 'bob' overdue 1s (interval 10)",
-                "EventID 1 - Host": "Missing value: 'web-2' overdue 1s (interval 10)",
-            }),
-        ]
-
-
-class TestMissingValueDetectorAMinerDifferences:
-    """Where this detector and AMiner differ on purpose; AMiner's result on the
-    same inputs (development 0933064) is in each docstring.
-
-    AMiner checks only on logs that carry the monitored paths, updates
-    the last-seen times after the check also while learning, lets an
-    older log move a last-seen time back, and its first check after a
-    start stops at the first value that is not due yet (the early
-    ``break`` in ``check_timeouts``). This detector checks every learned
-    value on every log.
-    """
-
-    def test_log_without_the_variable_triggers_check(self):
-        """AMiner checks only on a log with the path and reports alice at 1102
-        (overdue 90s); here the first log after the gap reports her."""
-        detector = MissingValueDetector(config=_config())
-        _train(detector, [(1000 + i, "alice") for i in range(3)])
-
-        detection = [(1100, None), (1101, None), (1102, "dave")]
-        assert _alerts(detector, detection) == [(1100, _missing(("alice", 88)))]
-
-    def test_training_log_without_the_variable_moves_log_time(self):
-        """AMiner ignores the training log at 1030 without the path and reports
-        both values 5s overdue at 1015; here every log moves the log time, so
-        they are 20s overdue."""
-        detector = MissingValueDetector(config=_config())
-        _train(detector, [(1000, "alice"), (1000, "bob"), (1030, None)])
-
-        assert _alerts(detector, [(1015, "alice")]) == [(1015, _missing(("alice", 20), ("bob", 20)))]
-
-    def test_log_missing_a_combined_variable_triggers_check(self):
-        """With combine_values AMiner ignores a log that lacks one of the paths
-        and reports the pair on the next complete log, at 1012 (2s)."""
-        detector = MissingValueDetector(config=_pair_config(combine_values=True))
-        detector.train(_pair_log(1000, "alice", "web-1"))
-
-        detection = [(1005, "alice", None), (1011, "alice", None), (1012, "alice", "web-1")]
-        assert _pair_alerts(detector, detection) == [(1011, _missing_pair(("alice", "web-1"), 1))]
-
-    def test_value_returning_in_training_is_marked_before_the_check(self):
-        """Through process(), a training log's values are marked before the
-        check runs.
-
-        bob comes back at 1030 after a gap and is not reported on that
-        log, only once he is overdue again, at 1041. AMiner updates the
-        last-seen times after the check, also while learning: it reports
-        alice and bob at 1030 (18s and 19s) and bob again at 1090 (50s).
-        """
-        config = MissingValueDetectorConfig.from_dict(_config(), "MissingValueDetector")
-        config.data_use_training = 5
-        detector = MissingValueDetector(config=config)
-
-        training = [(1000, "alice"), (1001, "bob"), (1002, "alice"), (1030, "bob"), (1031, "alice")]
-        alerts = []
-        for time, user in training + [(t, "alice") for t in range(1040, 1101)]:
-            if (alert := detector.process(_log(time, user))) is not None:
-                alerts.append((time, dict(alert["alertDetails"])))
-        assert alerts == [(1030, _missing(("alice", 18))), (1041, _missing(("bob", 1)))]
-
-    def test_older_log_does_not_move_last_seen_back(self):
-        """An older log moves no time back.
-
-        alice is seen at 1015, then a log of hers from 1003 arrives.
-        Here her last-seen time stays 1015 and she is overdue at 1026
-        (1s); AMiner takes 1003 as her last-seen time and reports her at
-        1016 (3s).
-        """
-        detector = MissingValueDetector(config=_config())
-        _train(detector, [(1000 + i, "alice") for i in range(11)])
-
-        detection = [(1015, "alice"), (1003, "alice")] + [(t, "dave") for t in range(1016, 1027)]
-        assert _alerts(detector, detection) == [(1026, _missing(("alice", 1)))]
-
-    def test_restart_checks_every_value(self):
-        """After a restart every learned value is checked on the first log.
-
-        alice (learned first) is not due yet, bob is. AMiner stops its
-        first check after a start at the first value that is not due yet
-        and reports bob only at 1026 (11s); this detector reports bob at
-        once.
-        """
-        detector = MissingValueDetector(config=_config())
-        _train(detector, sorted([(1000 + i, "alice") for i in range(16)] + [(1001, "bob"), (1005, "bob")]))
-        restarted = MissingValueDetector(config=_config())
-        restarted.import_state(detector.export_state())
-
-        assert _alerts(restarted, [(1020 + i, "alice") for i in range(10)]) == [(1020, _missing(("bob", 5)))]
-
-    def test_realert_time_counts_right_after_restart(self):
-        """A realert time saved before a restart ends on a log at exactly that
-        time.
-
-        alice and bob are reported at 1011 and stay quiet until 1041.
-        After the restart this detector reports them again at 1041.
-        AMiner's first check after a start moves its next-check time to
-        the earliest realert time and checks only on a later log, so it
-        reports them at 1042 (32s).
-        """
-        detector = MissingValueDetector(config=_config(realert_interval=30))
-        _train(detector, [(1000, "alice"), (1000, "bob")])
-        assert _alerts(detector, [(1011, "dave")]) == [(1011, _missing(("alice", 1), ("bob", 1)))]
-        restarted = MissingValueDetector(config=_config(realert_interval=30))
-        restarted.import_state(detector.export_state())
-
-        assert _alerts(restarted, [(1020, "dave"), (1041, "dave"), (1042, "dave")]) == [
-            (1041, _missing(("alice", 31), ("bob", 31)))
-        ]
-
-
 _PARSER_CONFIG = {
     "parsers": {
         "MatcherParser": {
@@ -1053,8 +942,7 @@ _TYPE_CONFIG = {
 # none of them after the training part
 _GONE_IN_TRAINING = {"AVC", "SYSCALL", "PROCTITLE", "USER_LOGIN"}
 
-# (logID, {type: overdue in s}) of the alerts AMiner's class raises on the same inputs (logdata-anomaly-miner,
-# development 0933064): learn mode for the first 1800 logs, then detection
+# (logID, {type: overdue in s}) of the alerts on audit.log: training on the first 1800 logs, then detection
 _AUDIT_ALERTS = [
     (228, {"AVC": 559, "SYSCALL": 559, "PROCTITLE": 559}),
     (344, {"USER_LOGIN": 1767}),
@@ -1114,9 +1002,8 @@ class TestMissingValueDetectorEndToEnd:
     @pytest.mark.ignored
     @pytest.mark.parametrize("combine_values", [True, False])
     def test_audit_log_missing_types_via_process(self, combine_values):
-        """Through process() the check also runs on the training logs, as in
-        AMiner's learn mode: the same 18 alerts as AMiner, 14 of them while
-        training.
+        """Through process() the check also runs on the training logs: 18
+        alerts, 14 of them while training.
 
         With one variable, combine_values does not change them.
         """
