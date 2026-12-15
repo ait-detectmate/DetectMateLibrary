@@ -6,7 +6,6 @@ from detectmatelibrary.tools.logging import logger
 
 from abc import ABC, abstractmethod
 from collections import deque
-from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
 from itertools import chain
@@ -337,133 +336,6 @@ class Rules:
         return self.forward_rules if forward else self.backward_rules
 
 
-@dataclass
-class HypothesisManager:
-    """Learn rules from random hypotheses, and check them.
-
-    In training, a log is paired with recent logs (the candidates) into
-    hypotheses; a hypothesis that holds often enough becomes a rule.
-    Hypotheses and rules are Pairs.
-    """
-
-    max_dtime: float
-    max_hypotheses: int
-    generation_prob: float
-    generation_factor: float
-    candidates_size: int
-    max_observations: int
-    p0: float
-    alpha: float
-    eval_dtime: float
-    dtime_discard: float
-    seed: int
-
-    def __post_init__(self) -> None:
-        self._random = random.Random(self.seed)  # nosec B311
-        self._min_eval_true = min_eval_true(self.max_observations, self.p0, self.alpha)
-        self.forward_hypotheses: Pairs[Hypothesis] = Pairs(True)
-        self.backward_hypotheses: Pairs[Hypothesis] = Pairs(False)
-        self._rules = Rules()
-        self._open = 0  # hypotheses not decided yet
-        self._candidates: Deque[Tuple[Event, int]] = deque()
-        self._last_seen: Dict[Event, int] = {}
-        self._last_discard = -1.0
-        self._learned: List[Rule] = []
-
-    def learn(self, event: Event, time: int) -> List[Rule]:
-        """Observe, make and drop hypotheses with one log; returns the rules
-        learned from it."""
-        self._rules.release()
-        self._learned = []
-        self._last_seen[event] = time
-        self.forward_hypotheses.watch(event, time, self.max_dtime, self._observe)
-        self.backward_hypotheses.watch(event, time, self.max_dtime, self._observe)
-        self._generate(event, time)
-        self._discard_idle(time)
-        while self._candidates and self._candidates[0][1] < time - self.max_dtime:
-            self._candidates.popleft()
-        draw = self._random.uniform(0.0, 1.0)
-        if len(self._candidates) < self.candidates_size and draw < self.generation_prob:
-            self._candidates.append((event, time))
-        return self._learned
-
-    def check(self, event: Event, time: int, learned_from_it: bool) -> List[Tuple[Rule, str]]:
-        """Check the rules with one log, but not those just learned from it;
-        returns the broken rules with their counts."""
-        if not learned_from_it:
-            self._rules.release()
-        broken = self._rules.check(event, time, self.max_dtime)
-        self._rules.release()
-        return broken
-
-    def load(self, stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]]) -> None:
-        """Replace the rules with the stored ones."""
-        self._rules.load(stored)
-
-    def rules(self) -> Iterator[Rule]:
-        return iter(self._rules)
-
-    def _drop(self, hypothesis: Hypothesis) -> None:
-        self._open -= 1
-        self._hypotheses_of(hypothesis.forward).remove(hypothesis)
-        hypothesis.listed = False
-
-    def _observe(self, hypothesis: Hypothesis, result: int, time: int) -> None:
-        status = hypothesis.observe(result, time)
-        if result == HIT and status is PairStatus.STABLE:
-            rule = hypothesis.to_rule(self.p0, self.alpha)
-            hypothesis.stamps.clear()
-            self._drop(hypothesis)
-            # a restored or federated rule can already hold this pair
-            if not self._rules.has(rule.forward, rule.trigger, rule.implied):
-                self._rules.add(rule)
-                self._learned.append(rule)
-        elif result == MISS and status is PairStatus.UNSTABLE and hypothesis.listed:
-            self._drop(hypothesis)
-
-    def _generate(self, event: Event, time: int) -> None:
-        """Pair ``event`` with every candidate into new hypotheses of one
-        random direction.
-
-        The limit max_hypotheses is checked once per log, so one log can
-        add up to candidates_size hypotheses.
-        """
-        if not self._candidates or self._random.uniform(0.0, 1.0) >= self.generation_factor:
-            return
-        forward = self._random.randint(0, 1) == 1
-        if self._open >= self.max_hypotheses:
-            return
-        hypotheses = self._hypotheses_of(forward)
-        for candidate, _ in self._candidates:
-            if candidate == event:
-                continue  # an event is not paired with itself
-            trigger, implied = (candidate, event) if forward else (event, candidate)
-            if hypotheses.has(trigger, implied) or self._rules.has(forward, trigger, implied):
-                continue
-            hypotheses.add(
-                Hypothesis(forward, trigger, implied, self.max_observations, self._min_eval_true, time)
-            )
-            self._open += 1
-
-    def _discard_idle(self, time: int) -> None:
-        """Drop idle hypotheses, once every eval_dtime.
-
-        Idle for dtime_discard means: a backward hypothesis whose trigger
-        was not seen, a forward one that was not observed.
-        """
-        if time < self._last_discard + self.eval_dtime:
-            return
-        self._last_discard = time
-        limit = time - self.dtime_discard
-        forward = [h for h in self.forward_hypotheses if h.active and h.last_observed < limit]
-        backward = [h for h in self.backward_hypotheses if h.active and self._last_seen[h.trigger] < limit]
-        for hypothesis in forward + backward:
-            self._drop(hypothesis)
-
-    def _hypotheses_of(self, forward: bool) -> Pairs[Hypothesis]:
-        return self.forward_hypotheses if forward else self.backward_hypotheses
-
-
 class EventCorrelationDetectorConfig(TrackerDetectorConfig):
     method_type: str = Field(
         default="event_correlation_detector", description="Indicates what type of method it is."
@@ -539,6 +411,176 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
         return self
 
 
+class Hypotheses:
+    """The hypotheses that are still observed, in both directions."""
+
+    def __init__(self, config: EventCorrelationDetectorConfig) -> None:
+        self.forward_hypotheses: Pairs[Hypothesis] = Pairs(True)
+        self.backward_hypotheses: Pairs[Hypothesis] = Pairs(False)
+        self.max_observations = config.max_observations
+        self.min_eval_true = min_eval_true(config.max_observations, config.p0, config.alpha)
+        self.eval_dtime = config.eval_dtime
+        self.dtime_discard = config.dtime_discard
+        self.open = 0
+        self._last_discard = -1.0
+
+    def watch(
+        self, event: Event, time: int, max_dtime: float, on_result: Callable[[Hypothesis, int, int], None]
+    ) -> None:
+        self.forward_hypotheses.watch(event, time, max_dtime, on_result)
+        self.backward_hypotheses.watch(event, time, max_dtime, on_result)
+
+    def has(self, forward: bool, trigger: Event, implied: Event) -> bool:
+        return self._of(forward).has(trigger, implied)
+
+    def add(self, forward: bool, trigger: Event, implied: Event, time: int) -> None:
+        hypothesis = Hypothesis(forward, trigger, implied, self.max_observations, self.min_eval_true, time)
+        self._of(forward).add(hypothesis)
+        self.open += 1
+
+    def drop(self, hypothesis: Hypothesis) -> None:
+        """Stop observing a hypothesis, unless it is dropped already."""
+        if not hypothesis.listed:
+            return
+        self.open -= 1
+        self._of(hypothesis.forward).remove(hypothesis)
+        hypothesis.listed = False
+
+    def discard_idle(self, time: int, last_seen: Dict[Event, int]) -> None:
+        """Drop the idle hypotheses, at most once every eval_dtime."""
+        if time < self._last_discard + self.eval_dtime:
+            return
+        self._last_discard = time
+
+        for hypothesis in self._idle(time - self.dtime_discard, last_seen):
+            self.drop(hypothesis)
+
+    def _idle(self, since: float, last_seen: Dict[Event, int]) -> List[Hypothesis]:
+        """The active hypotheses that saw nothing since `since`.
+
+        Forward: not observed. Backward: their trigger was not seen.
+        """
+        forward = [h for h in self.forward_hypotheses if h.active and h.last_observed < since]
+        backward = [h for h in self.backward_hypotheses if h.active and last_seen[h.trigger] < since]
+        return forward + backward
+
+    def _of(self, forward: bool) -> Pairs[Hypothesis]:
+        return self.forward_hypotheses if forward else self.backward_hypotheses
+
+
+class HypothesisGenerator:
+    """Pairs each log with recent logs into new hypotheses."""
+
+    def __init__(self, config: EventCorrelationDetectorConfig, hypotheses: Hypotheses, rules: Rules) -> None:
+        self.max_dtime = config.max_dtime
+        self.max_hypotheses = config.max_hypotheses
+        self.generation_prob = config.generation_prob
+        self.generation_factor = config.generation_factor
+        self.candidates_size = config.candidates_size
+        self._hypotheses = hypotheses
+        self._rules = rules
+        self._random = random.Random(config.seed)  # nosec B311
+        self._candidates: Deque[Tuple[Event, int]] = deque()
+
+    def generate(self, event: Event, time: int) -> None:
+        """Pair the log with the candidates in one random direction."""
+        if not self._candidates or not self._pairs_this_log():
+            return
+        forward = self._random.randint(0, 1) == 1
+        if self._hypotheses.open >= self.max_hypotheses:
+            return
+
+        for candidate, _ in self._candidates:
+            trigger, implied = (candidate, event) if forward else (event, candidate)
+            if self._is_new(forward, trigger, implied):
+                self._hypotheses.add(forward, trigger, implied, time)
+
+    def remember(self, event: Event, time: int) -> None:
+        """Keep the log as a candidate for the next logs."""
+        while self._oldest_is_outdated(time):
+            self._candidates.popleft()
+
+        if self._is_candidate():
+            self._candidates.append((event, time))
+
+    def _pairs_this_log(self) -> bool:
+        return self._random.uniform(0.0, 1.0) < self.generation_factor
+
+    def _is_new(self, forward: bool, trigger: Event, implied: Event) -> bool:
+        if trigger == implied:
+            return False
+        known = self._hypotheses.has(forward, trigger, implied) or self._rules.has(forward, trigger, implied)
+        return not known
+
+    def _oldest_is_outdated(self, time: int) -> bool:
+        return bool(self._candidates) and self._candidates[0][1] < time - self.max_dtime
+
+    def _is_candidate(self) -> bool:
+        draw = self._random.uniform(0.0, 1.0)
+        return len(self._candidates) < self.candidates_size and draw < self.generation_prob
+
+
+class HypothesisManager:
+    """Learns rules from hypotheses and checks the rules."""
+
+    def __init__(self, config: EventCorrelationDetectorConfig) -> None:
+        self.max_dtime = config.max_dtime
+        self.p0 = config.p0
+        self.alpha = config.alpha
+        self._hypotheses = Hypotheses(config)
+        self._rules = Rules()
+        self._generator = HypothesisGenerator(config, self._hypotheses, self._rules)
+        self._last_seen: Dict[Event, int] = {}
+        self._learned: List[Rule] = []
+
+    def learn(self, event: Event, time: int) -> List[Rule]:
+        """Learn from one log and return the rules learned from it."""
+        self._rules.release()
+        self._learned = []
+        self._last_seen[event] = time
+
+        self._hypotheses.watch(event, time, self.max_dtime, self._observe)
+
+        self._generator.generate(event, time)
+        self._hypotheses.discard_idle(time, self._last_seen)
+
+        self._generator.remember(event, time)
+
+        return self._learned
+
+    def check(self, event: Event, time: int, learned_from_it: bool) -> List[Tuple[Rule, str]]:
+        """Check the rules with one log, but not those learned from it."""
+        if not learned_from_it:
+            self._rules.release()
+        broken = self._rules.check(event, time, self.max_dtime)
+        self._rules.release()
+        return broken
+
+    def load(self, stored: Dict[Tuple[bool, Event, Event], Tuple[int, int]]) -> None:
+        """Replace the rules with the stored ones."""
+        self._rules.load(stored)
+
+    def rules(self) -> Iterator[Rule]:
+        return iter(self._rules)
+
+    def _observe(self, hypothesis: Hypothesis, result: int, time: int) -> None:
+        status = hypothesis.observe(result, time)
+
+        if result == HIT and status is PairStatus.STABLE:
+            self._learn_rule(hypothesis)
+        elif result == MISS and status is PairStatus.UNSTABLE:
+            self._hypotheses.drop(hypothesis)
+
+    def _learn_rule(self, hypothesis: Hypothesis) -> None:
+        rule = hypothesis.to_rule(self.p0, self.alpha)
+        hypothesis.stamps.clear()
+        self._hypotheses.drop(hypothesis)
+
+        if not self._rules.has(rule.forward, rule.trigger, rule.implied):
+            self._rules.add(rule)
+            self._learned.append(rule)
+
+
 class EventCorrelationDetector(TrackerDetector):
     """Learn rules "event B follows (or precedes) event A within a few seconds"
     and report rules that stop holding. Port of AMiner's
@@ -556,13 +598,7 @@ class EventCorrelationDetector(TrackerDetector):
         if isinstance(config, dict):
             config = EventCorrelationDetectorConfig.from_dict(config, name)
         # Set before super().__init__(), whose _sync_from_state loads the rules.
-        self._manager = HypothesisManager(
-            max_dtime=config.max_dtime, max_hypotheses=config.max_hypotheses,
-            generation_prob=config.generation_prob, generation_factor=config.generation_factor,
-            candidates_size=config.candidates_size, max_observations=config.max_observations,
-            p0=config.p0, alpha=config.alpha, eval_dtime=config.eval_dtime,
-            dtime_discard=config.dtime_discard, seed=config.seed,
-        )
+        self._manager = HypothesisManager(config)
         self._learned_from: Optional[ParserSchema] = None
         self._warned_no_time = False
         super().__init__(name=name, config=config)
