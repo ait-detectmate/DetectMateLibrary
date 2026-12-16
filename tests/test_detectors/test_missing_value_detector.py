@@ -950,9 +950,21 @@ _TYPE_CONFIG = {
     }
 }
 
+_AUTO_CONFIG = {
+    "detectors": {
+        "MissingValueDetector": {
+            "method_type": "missing_value_detector",
+            "auto_config": True,
+        }
+    }
+}
+
 # AVC, SYSCALL and PROCTITLE appear only in lines 155-166 of audit.log and USER_LOGIN last in line 1587;
 # none of them after the training part
 _GONE_IN_TRAINING = {"AVC", "SYSCALL", "PROCTITLE", "USER_LOGIN"}
+
+# auid, acct and address of the ssh logins of jhall, last in line 1586 of audit.log, in the training part
+_JHALL_SSH = {"1002", "jhall", "17219131174"}
 
 # (logID, {type: overdue in s}) of the alerts on audit.log: training on the first 1800 logs, then detection
 _AUDIT_ALERTS = [
@@ -991,7 +1003,7 @@ def _reported(alert_details):
 
 
 class TestMissingValueDetectorEndToEnd:
-    """Regression tests on audit.log, event types as values."""
+    """Regression tests on audit.log."""
 
     @pytest.mark.ignored
     def test_audit_log_missing_types(self):
@@ -1032,3 +1044,37 @@ class TestMissingValueDetectorEndToEnd:
 
         assert alerts == _AUDIT_ALERTS
         assert len([log_id for log_id, _ in alerts if log_id < TRAIN_UNTIL]) == 14
+
+    @pytest.mark.ignored
+    def test_audit_log_anomalies(self):
+        """With only method_type and auto_config, the configure phase picks the
+        variables of the PAM, SERVICE and LOGIN events whose changes die down,
+        never Time or Line, which keep changing, and nothing of the types gone
+        in training; detection then reports the values of jhall's ssh logins as
+        missing."""
+        parser = MatcherParser(config=_PARSER_CONFIG)
+        detector = MissingValueDetector(config=_AUTO_CONFIG)
+
+        logs = list(From.log(parser, in_path=AUDIT_LOG, do_process=True))
+        for log in logs[:TRAIN_UNTIL]:
+            detector.configure(log)
+        detector.set_configuration()
+        for log in logs[:TRAIN_UNTIL]:
+            detector.train(log)
+
+        detected: dict[str, set[str]] = {}
+        for log in logs[TRAIN_UNTIL:]:
+            output = sc.DetectorSchema()
+            if detector.detect(log, output_=output):
+                detected[log["logID"]] = set(_reported(output["alertDetails"]))
+
+        picked = {
+            event_id: {name for instance in event.instances.values() for name in instance.get_all()}
+            for event_id, event in detector.config.events.events.items()
+        }
+        assert picked == {
+            0: {"Type", 1, 2, 4, 5, 7, 8, 10},
+            1: {"Type", 0, 1, 2, 3, 5, 6, 7, 8, 9, 10},
+            2: {"Type", 1, 2, 4, 5, 7},
+        }
+        assert detected == {"1800": _JHALL_SSH, "2048": _JHALL_SSH, "2270": _JHALL_SSH}
