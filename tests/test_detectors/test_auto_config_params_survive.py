@@ -6,6 +6,11 @@ is the regression test for auto-config inputs being silently reset.
 """
 
 from detectmatelibrary.common._config._formats import EventsConfig
+from detectmatelibrary.detectors.event_correlation_detector import (
+    CorrelationAutoConfigParams,
+    EventCorrelationDetector,
+    EventCorrelationDetectorConfig,
+)
 from detectmatelibrary.detectors.event_sequence_detector import (
     EventSequenceDetector,
     EventSequenceDetectorConfig,
@@ -173,3 +178,28 @@ def test_event_sequence_detector_keeps_auto_config_params():
     assert detector.config.fixed_window_size == 4
     assert detector.config.auto_config is False
     assert isinstance(detector.config.events, EventsConfig)
+
+
+def test_event_correlation_detector_keeps_auto_config_params():
+    """The correlation detector writes max_dtime, max_observations and
+    dtime_discard, not a fresh config."""
+    detector = EventCorrelationDetector(
+        name="EventCorrelationDetector",
+        config=EventCorrelationDetectorConfig(
+            parser="MyParser",
+            p0=0.95,
+            auto_config_params=CorrelationAutoConfigParams(max_dtime_limit=30),
+        ),
+    )
+    for pair in range(10):  # a login every 100 seconds, its session a second later
+        for event_id, offset in ((1, 0), (2, 1)):
+            time = 1_700_000_000 + 100 * pair + offset
+            log = {"logID": str(pair), "eventID": event_id, "headerVariables": {"Time": str(time)}}
+            detector.configure(log)
+    detector.set_configuration()
+
+    config = detector.config
+    assert config.auto_config_params.max_dtime_limit == 30
+    assert (config.p0, config.parser) == (0.95, "MyParser")
+    assert None not in (config.max_dtime, config.max_observations, config.dtime_discard)
+    assert config.auto_config is False

@@ -154,7 +154,7 @@ A layer between `common/` and `detectors`, imported as `from detectmatelibrary.b
 
 - **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, and implements `export_state`/`import_state` and the federation hooks `to_binary`, `load_binary`, and `aggregate_strategy`. `TrackerDetectorConfig` adds `persist`.
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, Charset, ValueRange, BigramFrequency).
-  - NewEvent and EventSequence subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
+  - NewEvent, EventSequence and EventCorrelation subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
 
 `CoreComponent.export_state()` returns `None` and `import_state()` is a no-op; only `TrackerDetector` has state. A `persist:` block on a non-tracker detector is a validation error.
@@ -243,7 +243,7 @@ def set_configuration(self) -> None:
     self.config.auto_config = False
 ```
 
-(`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection.)
+(`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection; `EventCorrelationDetector` writes `max_dtime`, `max_observations` and `dtime_discard` instead, only where they are `None`.)
 
 Every other field — `persist`, `auto_config_params`, any detector-specific param — is operator input and is left untouched by construction, since nothing here reassigns `self.config`. Rebuilding the config wholesale is what used to drop `persist` (and everything else) silently.
 

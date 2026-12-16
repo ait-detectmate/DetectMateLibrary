@@ -13,6 +13,7 @@ from detectmatelibrary.detectors.bigram_frequency_detector import BigramFrequenc
 from detectmatelibrary.detectors.charset_detector import CharsetDetectorConfig
 from detectmatelibrary.detectors.deeplog_detector import DeeplogDetectorConfig
 from detectmatelibrary.detectors.ecvc_detector import ECVCDetectorConfig
+from detectmatelibrary.detectors.event_correlation_detector import EventCorrelationDetectorConfig
 from detectmatelibrary.detectors.event_sequence_detector import EventSequenceDetectorConfig
 from detectmatelibrary.detectors.logbert_detector import LogBertDetectorConfig
 from detectmatelibrary.detectors.new_event_detector import NewEventDetectorConfig
@@ -45,7 +46,8 @@ config_test = load_test_config()
 # Every config with a generated doc page (see docs/examples/config/update.py).
 DOCUMENTED_CONFIGS = [
     BigramFrequencyDetectorConfig(), CharsetDetectorConfig(), DeeplogDetectorConfig(),
-    ECVCDetectorConfig(), EventSequenceDetectorConfig(), LogBertDetectorConfig(),
+    ECVCDetectorConfig(), EventCorrelationDetectorConfig(), EventSequenceDetectorConfig(),
+    LogBertDetectorConfig(),
     NewEventDetectorConfig(), NewValueComboDetectorConfig(), NewValueDetectorConfig(),
     RandomDetectorConfig(), RuleDetectorConfig(), SCVSDetectorConfig(), ValueRangeDetectorConfig(),
     AutoParserConfig(), DrainConfig(), JsonParserConfig(), LogBatcherParserConfig(),
