@@ -126,7 +126,7 @@ The full test run below includes them through `--run-ignored`.
 To run all unit tests, first start the database containers:
 
 ```console title="Start the databases"
-docker compose -f tests/test_schemas/compose.yaml up -d
+docker compose -f tests/unit/test_schemas/compose.yaml up -d
 ```
 
 and then run:
