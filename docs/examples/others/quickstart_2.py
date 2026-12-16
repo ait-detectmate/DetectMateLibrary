@@ -1,6 +1,6 @@
 # flake8: noqa
 
-PATH = "tests/test_data/"
+PATH = "tests/unit/test_data/"
 
 # --8<-- [start:prepare]
 from detectmatelibrary.helper.from_to import From

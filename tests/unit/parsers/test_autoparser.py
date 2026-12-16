@@ -18,7 +18,7 @@ class TestAutoParserParser:
             }
         }
         parser = AutoParser(config=config_dict)
-        path = "tests/test_data/audit.log"
+        path = "tests/unit/test_data/audit.log"
 
         for j, parsed_log in enumerate(From.log(parser, path)):
             if j == 15:
@@ -39,7 +39,7 @@ class TestAutoParserParser:
             }
         }
         parser = AutoParser(config=config_dict)
-        path = "tests/test_data/audit.log"
+        path = "tests/unit/test_data/audit.log"
 
         for j, parsed_log in enumerate(From.log(parser, path)):
             if j == 15:
@@ -60,7 +60,7 @@ class TestAutoParserParser:
             }
         }
         parser = AutoParser(config=config_dict)
-        path = "tests/test_data/audit.log"
+        path = "tests/unit/test_data/audit.log"
 
         next(From.log(parser, path))
         with pytest.warns():
