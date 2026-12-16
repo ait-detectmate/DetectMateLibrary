@@ -876,6 +876,18 @@ class TestMissingValueDetectorAutoConfig:
         instances = detector.config.events[1].instances.values()
         assert {name for instance in instances for name in instance.get_all()} == {"Host", "Service"}
 
+    def test_single_value_of_an_event_that_stops_is_not_picked(self):
+        """Values are also checked at the end of the configure phase: the user
+        of event 2, last seen 40s before the end, went missing, so only event 1
+        is picked."""
+        detector = MissingValueDetector(config=MissingValueDetectorConfig(default_interval=10))
+        for i in range(60):
+            detector.configure(_log(3000 + i, "alice", log_id=str(i)))
+            if i < 20:
+                detector.configure(_log(3000 + i, "root", event_id=2, log_id=str(i)))
+        detector.set_configuration()
+        assert list(detector.config.events.events) == [1]
+
     def test_each_picked_variable_is_monitored_on_its_own(self):
         """The configure phase rates each variable on its own, so each picked
         variable gets an instance of its own: a value that stops is reported,

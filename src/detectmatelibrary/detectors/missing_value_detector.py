@@ -231,6 +231,22 @@ class MissingValueDetector(VariableDetector):
                         )
         return found
 
+    def _mark_missing(self, state: Dict[str, Any], now: int) -> bool:
+        """Move the values not seen for more than default_interval at ``now``
+        from present to missing, each one an outage; True if any went
+        missing."""
+        present: "OrderedDict[Any, int]" = state.setdefault("present", OrderedDict())
+        missing: Dict[Any, int] = state.setdefault("missing", {})
+        went_missing = False
+        while present:
+            oldest = next(iter(present))
+            if now - present[oldest] <= self.config.default_interval:
+                break
+            missing[oldest] = present.pop(oldest)
+            state["outages"] = state.get("outages", 0) + 1
+            went_missing = True
+        return went_missing
+
     def add_value(self, tracker: SingleStabilityTracker, value: Any) -> None:
         """Add a value to the tracker (present/missing semantics).
 
@@ -261,12 +277,7 @@ class MissingValueDetector(VariableDetector):
                 change = True
                 state["outages"] = state.get("outages", 0) + 1
         present[value] = log_time
-        while present:
-            oldest = next(iter(present))
-            if now - present[oldest] <= interval:
-                break
-            missing[oldest] = present.pop(oldest)
-            state["outages"] = state.get("outages", 0) + 1
+        if self._mark_missing(state, now):
             change = True
         tracker.unique_set.add(value)
         tracker.change_series.append(change)
@@ -283,10 +294,23 @@ class MissingValueDetector(VariableDetector):
             timestamp=self._timestamps.read(input_),
         )
 
+    def _end_configure_phase(self) -> None:
+        """Mark the values not seen for more than default_interval at the last
+        log time of the configure phase as missing."""
+        trackers = [
+            tracker
+            for event_tracker in self.auto_conf_persistency.get_events_data().values()
+            for tracker in cast(Dict[Any, SingleStabilityTracker], event_tracker.get_data()).values()
+        ]
+        end = max((tracker.extra_state.get("latest", 0) for tracker in trackers), default=0)
+        for tracker in trackers:
+            self._mark_missing(tracker.extra_state, end)
+
     def set_configuration(self) -> None:
         """As VariableDetector.set_configuration, but each picked variable is
         monitored on its own, and a variable with a single value is picked only
         if that value always came back within default_interval."""
+        self._end_configure_phase()
         variables: Dict[Any, Any] = {}
         auto = self.config.auto_config_params
         for event_id, tracker in self.auto_conf_persistency.get_events_data().items():
