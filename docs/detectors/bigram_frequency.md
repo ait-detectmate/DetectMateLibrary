@@ -15,7 +15,7 @@ Input and output schemas in the pipeline
 
 |Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
 |---|---|---|---|---|
-| ✅ | ✅  | ✅  | ✅  | ✅ |
+| ✅ | ✅ | ✅ unless `auto_config: true` | ✅ | ✅ |
 
 ## Description
 

@@ -51,6 +51,18 @@ Templates are reset after each training round (`reset_in_post_train: true`):
 --8<-- "docs/examples/parsers/drain_parser.py:example_2"
 ```
 
+### Save and load templates
+
+Use the trained `parser` from the first example to save its templates to a file and load them into a new parser. See [Parser generators](../parsers.md#parser-generators).
+
+```python
+snapshot = "snapshots/drain.msgpack"
+parser.export_state(snapshot)
+
+restored = DrainParser()
+restored.import_state(snapshot)
+```
+
 ## Configuration file
 
 The configuration used by the examples above. It sets only what this use case needs; every other parameter keeps its default (see [Configuration arguments](#configuration-arguments)).

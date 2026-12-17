@@ -166,7 +166,7 @@ Templates loaded with `import_state()` keep their order and event IDs when train
 
 Importing a corrupt snapshot file raises `ParserStateLoadError` with the file path. Import the exception from `detectmatelibrary.bases.base_parsers`.
 
-`export_state(path)` creates missing parent directories for local files by default. It warns and skips the file write if the parser has no templates yet.
+Parser generators save templates to a single MessagePack file. Tracker detectors save their state to a directory. For local parser snapshots, `export_state(path)` creates missing parent directories by default. It warns and skips the file write if the parser has no templates yet.
 
 <!-- Start parser_generator_arguments -->
 ???+ note "params"

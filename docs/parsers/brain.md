@@ -47,6 +47,18 @@ Run this after the first example to clear the training buffer after each round w
 --8<-- "docs/examples/parsers/brain.py:example_2"
 ```
 
+### Save and load templates
+
+Use the trained `parser` from the first example to save its templates to a file and load them into a new parser. See [Parser generators](../parsers.md#parser-generators).
+
+```python
+snapshot = "snapshots/brain.msgpack"
+parser.export_state(snapshot)
+
+restored = BrainParser()
+restored.import_state(snapshot)
+```
+
 ## Configuration file
 
 This file sets the initial training size to two logs. See [Configuration arguments](#configuration-arguments) for the remaining defaults.
