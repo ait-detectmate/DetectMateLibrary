@@ -126,14 +126,14 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
         self, path: Optional[str] = None, storage_options: Optional[dict[str, Any]] = None,
     ) -> bytes | None:
         """Save this component's state."""
-        warnings.warn("Export state is empty, will do nothing")
+        warnings.warn(f"{self.name} does not support saving state")
         return None
 
     def import_state(
         self, path: str | bytes, storage_options: Optional[dict[str, Any]] = None
     ) -> None:
         """Restore this component's state."""
-        warnings.warn("Import state is empty, will do nothing")
+        warnings.warn(f"{self.name} does not support load state")
 
     # ----- Component state methods ----
     def update_state(self, state: StatesL) -> None:
