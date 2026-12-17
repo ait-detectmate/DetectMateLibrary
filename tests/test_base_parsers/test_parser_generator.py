@@ -54,12 +54,12 @@ class TestParserGeneratorExportState:
 
         assert parser.export_state() == msgpack.packb(templates, use_bin_type=True)
 
-    def test_export_state_writes_binary_file(self, tmp_path: Path) -> None:
+    def test_export_state_creates_missing_parent_directories(self, tmp_path: Path) -> None:
         parser = ParserGenerator()
         parser.set_templates(["job <*> finished"])
-        path = tmp_path / "state" / "templates.bin"
+        path = tmp_path / "snapshots" / "drain" / "templates.bin"
 
-        assert parser.export_state(path, storage_options={"auto_mkdir": True}) is None
+        assert parser.export_state(path) is None
         assert path.read_bytes() == parser.to_binary()
 
     def test_export_before_training_finishes_warns_and_preserves_snapshot(self, tmp_path: Path) -> None:

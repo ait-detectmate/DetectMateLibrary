@@ -87,7 +87,7 @@ class BinaryManager:
             return
 
         destination = Path(filename)
-        if fs.auto_mkdir:
+        if fs.storage_options.get("auto_mkdir", True):
             destination.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=destination.parent) as temp_dir:
             snapshot = Path(temp_dir) / destination.name
