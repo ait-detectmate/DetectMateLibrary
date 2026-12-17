@@ -1,17 +1,21 @@
-from detectmatelibrary.common.parser import CoreParser, CoreParserConfig
-from detectmatelibrary.common._core_op._fed_component import FedOperations
-from detectmatelibrary import schemas
-
-from detectmateperformance.match_tree import TreeMatcher
-from detectmateperformance.types_ import LogTemplates
-from detectmateperformance._iparser import IParser
-
-from detectmatelibrary.utils.finetune import Combinations
-
+import warnings
+from os import PathLike, fspath
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Callable, cast
 
-from pydantic import Field
+import fsspec
 import msgpack
+from detectmateperformance._iparser import IParser
+from detectmateperformance.match_tree import TreeMatcher
+from detectmateperformance.types_ import LogTemplates
+from fsspec.implementations.local import LocalFileSystem
+from pydantic import Field
+
+from detectmatelibrary import schemas
+from detectmatelibrary.common._core_op._fed_component import FedOperations
+from detectmatelibrary.common.parser import CoreParser, CoreParserConfig
+from detectmatelibrary.utils.finetune import Combinations
 
 
 class ParserGeneratorConfig(CoreParserConfig):
@@ -64,6 +68,54 @@ def _get_best_config(
     return new_config
 
 
+class ParserStateLoadError(ValueError):
+    """Raised when a parser snapshot file contains invalid template data."""
+
+
+class BinaryManager:
+    @staticmethod
+    def values2binary(values: list[str]) -> bytes:
+        if not values:
+            return b""
+        binary: bytes = msgpack.packb(values, use_bin_type=True)
+        return binary
+
+    @staticmethod
+    def values2bfile(
+        values: list[str], path: str | PathLike[str], storage_options: dict[str, Any] | None = None
+    ) -> None:
+        binary = BinaryManager.values2binary(values)
+        fs, filename = fsspec.url_to_fs(path, **(storage_options or {}))
+        if not isinstance(fs, LocalFileSystem):
+            fs.pipe_file(filename, binary)
+            return
+
+        destination = Path(filename)
+        if fs.storage_options.get("auto_mkdir", True):
+            destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=destination.parent) as temp_dir:
+            snapshot = Path(temp_dir) / destination.name
+            snapshot.write_bytes(binary)
+            snapshot.replace(destination)
+
+    @staticmethod
+    def binary2values(binary: bytes) -> list[str]:
+        values: object = msgpack.unpackb(binary, raw=False) if binary else []
+        if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+            raise ValueError("Parser state must contain a list of template strings")
+        return cast(list[str], values)
+
+    @staticmethod
+    def filel2values(path: str | PathLike[str], storage_options: dict[str, Any] | None = None) -> list[str]:
+        fs, filename = fsspec.url_to_fs(path, **(storage_options or {}))
+        binary = cast(bytes, fs.cat_file(filename))
+        try:
+            return BinaryManager.binary2values(binary)
+        except (ValueError, msgpack.UnpackException) as exc:
+            detail = str(exc) or "invalid MessagePack data"
+            raise ParserStateLoadError(f"Cannot load parser snapshot at {fspath(path)} ({detail})") from exc
+
+
 class ParserGenerator(CoreParser):
     def __init__(
         self,
@@ -79,6 +131,7 @@ class ParserGenerator(CoreParser):
 
         self.parser_gen = self.init_parser(config=config)
         self.tree_match: TreeMatcher | None = None
+        self._imported_templates: tuple[str, ...] = ()
 
         self.config_buffer: list[str] = []
 
@@ -100,7 +153,16 @@ class ParserGenerator(CoreParser):
         self.parser_gen.add(content)
 
     def post_train(self) -> None:
-        self.tree_match = self.parser_gen.generate()
+        if len(self.parser_gen) == 0:
+            return
+
+        matcher = self.parser_gen.generate()
+        if self._imported_templates:
+            new_templates = dict.fromkeys(matcher.get_templates(False))
+            for template in self._imported_templates:
+                new_templates.pop(template, None)
+            matcher = TreeMatcher(LogTemplates([*self._imported_templates, *new_templates]))
+        self.tree_match = matcher
         if self.config.reset_in_post_train:
             self.parser_gen.reset()
 
@@ -126,6 +188,7 @@ class ParserGenerator(CoreParser):
 
     def set_templates(self, templates: list[str]) -> None:
         self.tree_match = TreeMatcher(LogTemplates(templates))
+        self._imported_templates = ()
 
     # ---- Federation methods ----------------------------------------------------
     def aggregate_strategy(self, components: set[FedOperations]) -> None:
@@ -137,12 +200,33 @@ class ParserGenerator(CoreParser):
             parser.set_templates(templates)
 
     def to_binary(self) -> bytes:
-        templates = self.get_templates()
-        if not templates:
-            return b""
-        binary: bytes = msgpack.packb(templates, use_bin_type=True)
-        return binary
+        return BinaryManager.values2binary(self.get_templates())
 
     def load_binary(self, binary: bytes) -> None:
-        templates = msgpack.unpackb(binary, raw=False) if binary else []
-        self.set_templates(templates)
+        self.set_templates(BinaryManager.binary2values(binary))
+
+    # ---- Import/Export methods --------------
+    def import_state(
+        self, path: str | PathLike[str] | bytes, storage_options: dict[str, Any] | None = None
+    ) -> None:
+        """Restore the template matcher from a file or binary snapshot."""
+        if isinstance(path, bytes):
+            self.load_binary(path)
+        else:
+            self.set_templates(BinaryManager.filel2values(path, storage_options))
+        self._imported_templates = tuple(self.get_templates())
+
+    def export_state(
+        self, path: str | PathLike[str] | None = None, storage_options: dict[str, Any] | None = None
+    ) -> bytes | None:
+        """Save the templates to a file or return them as bytes."""
+        if path is None:
+            return self.to_binary()
+
+        templates = self.get_templates()
+        if not templates:
+            warnings.warn(f"Skipping state export for {self.name} because it has no templates.", stacklevel=2)
+            return None
+
+        BinaryManager.values2bfile(templates, path, storage_options)
+        return None

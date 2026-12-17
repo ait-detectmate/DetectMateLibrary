@@ -10,6 +10,7 @@ Generate code following this criteria:
 - Classes should not be super classes, divide classes by topics everytime you can.
 - Classes should fit in the screen (around 50 lines), big methods should be split from there.
 - Functions outsite classes should not be bigger than 30 lines.
+- Always follow SOLID principles.
 
 Generate test criteria:
 - Unit test must be separated by concept and the names of the test must describe the test topic.
@@ -152,12 +153,12 @@ After training completes, variable detectors with `auto_config=False` automatica
 
 A layer between `common/` and `detectors`, imported as `from detectmatelibrary.bases.base_detectors import ...`:
 
-- **`TrackerDetector(CoreDetector)`** — the only owner of persistency. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, and implements `export_state`/`import_state` and the federation hooks `to_binary`, `load_binary`, and `aggregate_strategy`. `TrackerDetectorConfig` adds `persist`.
+- **`TrackerDetector(CoreDetector)`** — manages detector persistence. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, and implements `export_state`/`import_state` and the federation hooks `to_binary`, `load_binary`, and `aggregate_strategy`. `TrackerDetectorConfig` adds `persist`.
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, MissingValue, Charset, ValueRange, BigramFrequency).
   - NewEvent and EventSequence subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
 
-`CoreComponent.export_state()` returns `None` and `import_state()` is a no-op; only `TrackerDetector` has state. A `persist:` block on a non-tracker detector is a validation error.
+The default `CoreComponent` state methods warn when saving or loading is unsupported. `TrackerDetector` saves detector state to a directory or returns ZIP bytes. `ParserGenerator` (Drain, Brain, and AECID-PG) saves learned templates to a single MessagePack file or returns snapshot bytes. A `persist:` block on a non-tracker detector is a validation error.
 
 Dependency rules: `utils.persistency` is imported only from `utils/persistency/` and `base_detectors/`; `common/` imports neither `base_detectors` nor `detectors`; `base_detectors/` does not import `detectors`; `utils/persistency/` imports none of the three.
 

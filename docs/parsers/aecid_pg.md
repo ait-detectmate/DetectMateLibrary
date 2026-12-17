@@ -11,9 +11,9 @@ Input and output schemas in the pipeline
 | **Input**  | [LogSchema](../schemas.md)    | Unstructured log |
 | **Output** | [ParserSchema](../schemas.md) | Structured log   |
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ✅ | ❌ | ✅ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ✅ | ❌ | ✅ | ✅ |
 
 ## Description
 
@@ -57,6 +57,18 @@ Run this after the first example to clear the training buffer after each round w
 
 ```python title="Reset example"
 --8<-- "docs/examples/parsers/aecid_pg.py:example_2"
+```
+
+### Save and load templates
+
+Use the trained `parser` from the first example to save its templates to a file and load them into a new parser. See [Parser generators](../parsers.md#parser-generators).
+
+```python
+snapshot = "snapshots/aecid-pg.msgpack"
+parser.export_state(snapshot)
+
+restored = AECIDPGParser()
+restored.import_state(snapshot)
 ```
 
 ## Configuration file

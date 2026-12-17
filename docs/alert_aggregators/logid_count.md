@@ -11,9 +11,9 @@ The LogID Count aggregator counts occurrences of each log ID across alerts. It e
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ❌ | ❌ | ❌ | ❌ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ## Description
 

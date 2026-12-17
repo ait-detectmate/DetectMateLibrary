@@ -162,6 +162,12 @@ All parsers inherit parameters from `CoreParserConfig`, `CoreConfig`, and `Basic
 
 Drain, Brain, and AECID-PG use `ParserGenerator` to learn templates from buffered logs and merge templates during [federation](federation.md). Their configs inherit these additional fields from `ParserGeneratorConfig`. Each parser defines its own default `Finetune` search grid. The search runs when `auto_config` is enabled and `data_use_configure` is set.
 
+Templates loaded with `import_state()` keep their order and event IDs when training ends. The parser appends newly learned templates after the restored templates. Stopping training with an empty buffer keeps the current matcher.
+
+Importing a corrupt snapshot file raises `ParserStateLoadError` with the file path. Import the exception from `detectmatelibrary.bases.base_parsers`.
+
+Parser generators save templates to a single MessagePack file. Tracker detectors save their state to a directory. For local parser snapshots, `export_state(path)` creates missing parent directories by default. It warns and skips the file write if the parser has no templates yet.
+
 <!-- Start parser_generator_arguments -->
 ???+ note "params"
 

@@ -11,9 +11,9 @@ AlertBERT groups alerts using time differences and embeddings from a masked lang
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ❌ | ❌ | ❌ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ❌ | ❌ | ❌ | ❌ |
 
 ## Description
 

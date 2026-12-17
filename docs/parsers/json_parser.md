@@ -11,9 +11,9 @@ Input and output schemas in the pipeline
 | **Input**  | [LogSchema](../schemas.md) | Raw log (JSON string) |
 | **Output** | [ParserSchema](../schemas.md) | Structured log with extracted fields |
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ❌ | ❌  | ❌  | ❌ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ❌ | ❌  | ❌  | ❌ | ❌ |
 
 ## Examples
 
