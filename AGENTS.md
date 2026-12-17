@@ -10,6 +10,7 @@ Generate code following this criteria:
 - Classes should not be super classes, divide classes by topics everytime you can.
 - Classes should fit in the screen (around 50 lines), big methods should be split from there.
 - Functions outsite classes should not be bigger than 30 lines.
+- Always follow SOLID principles.
 
 Generate test criteria:
 - Unit test must be separated by concept and the names of the test must describe the test topic.
