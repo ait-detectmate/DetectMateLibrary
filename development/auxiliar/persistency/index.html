@@ -1197,6 +1197,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../detectors/missing_value/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    05_Missing Value Detector
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../detectors/value_range/" class="md-nav__link">
         
   
@@ -1204,7 +1232,7 @@
   <span class="md-ellipsis">
     
   
-    05_Value Range Detector
+    06_Value Range Detector
   
 
     
@@ -1232,7 +1260,7 @@
   <span class="md-ellipsis">
     
   
-    06_Charset Detector
+    07_Charset Detector
   
 
     
@@ -1260,7 +1288,7 @@
   <span class="md-ellipsis">
     
   
-    07_Event Sequence Detector
+    08_Event Sequence Detector
   
 
     
@@ -1288,7 +1316,7 @@
   <span class="md-ellipsis">
     
   
-    08_Bigram Frequency Detector
+    09_Bigram Frequency Detector
   
 
     
@@ -1316,7 +1344,7 @@
   <span class="md-ellipsis">
     
   
-    09_SCVS Detector
+    10_SCVS Detector
   
 
     
@@ -1344,7 +1372,7 @@
   <span class="md-ellipsis">
     
   
-    10_ECVC Detector
+    11_ECVC Detector
   
 
     
@@ -1372,7 +1400,7 @@
   <span class="md-ellipsis">
     
   
-    11_DeepLog Detector
+    12_DeepLog Detector
   
 
     
@@ -1400,7 +1428,7 @@
   <span class="md-ellipsis">
     
   
-    12_LogBERT Detector
+    13_LogBERT Detector
   
 
     
@@ -2704,7 +2732,7 @@ credentials and tuning knobs go in <code>storage_options</code>.</p>
 <p>Detectors do not import <code>utils.persistency</code>. A detector that keeps state
 subclasses <code>bases.base_detectors.TrackerDetector</code>, which owns the stores, the
 <code>persist:</code> saver, <code>export_state()</code> / <code>import_state()</code> and federation. The
-tracker detectors are New Event, New Value, New Value Combo, Value Range,
+tracker detectors are New Event, New Value, New Value Combo, Missing Value, Value Range,
 Charset, Event Sequence, Bigram Frequency, SCVS and ECVC; only they accept a
 <code>persist:</code> block. See <a href="../../detectors/#saving-state-persist">Saving state (persist)</a>
 for the config schema.</p>
