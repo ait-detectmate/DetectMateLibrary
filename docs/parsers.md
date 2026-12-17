@@ -162,6 +162,8 @@ All parsers inherit parameters from `CoreParserConfig`, `CoreConfig`, and `Basic
 
 Drain, Brain, and AECID-PG use `ParserGenerator` to learn templates from buffered logs and merge templates during [federation](federation.md). Their configs inherit these additional fields from `ParserGeneratorConfig`. Each parser defines its own default `Finetune` search grid. The search runs when `auto_config` is enabled and `data_use_configure` is set.
 
+Templates loaded with `import_state()` keep their order and event IDs when training ends. The parser appends newly learned templates after the restored templates. Stopping training with an empty buffer keeps the current matcher.
+
 <!-- Start parser_generator_arguments -->
 ???+ note "params"
 

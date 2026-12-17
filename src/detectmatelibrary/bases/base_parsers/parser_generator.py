@@ -122,6 +122,7 @@ class ParserGenerator(CoreParser):
 
         self.parser_gen = self.init_parser(config=config)
         self.tree_match: TreeMatcher | None = None
+        self._imported_templates: tuple[str, ...] = ()
 
         self.config_buffer: list[str] = []
 
@@ -143,7 +144,16 @@ class ParserGenerator(CoreParser):
         self.parser_gen.add(content)
 
     def post_train(self) -> None:
-        self.tree_match = self.parser_gen.generate()
+        if len(self.parser_gen) == 0:
+            return
+
+        matcher = self.parser_gen.generate()
+        if self._imported_templates:
+            new_templates = dict.fromkeys(matcher.get_templates(False))
+            for template in self._imported_templates:
+                new_templates.pop(template, None)
+            matcher = TreeMatcher(LogTemplates([*self._imported_templates, *new_templates]))
+        self.tree_match = matcher
         if self.config.reset_in_post_train:
             self.parser_gen.reset()
 
@@ -169,6 +179,7 @@ class ParserGenerator(CoreParser):
 
     def set_templates(self, templates: list[str]) -> None:
         self.tree_match = TreeMatcher(LogTemplates(templates))
+        self._imported_templates = ()
 
     # ---- Federation methods ----------------------------------------------------
     def aggregate_strategy(self, components: set[FedOperations]) -> None:
@@ -194,6 +205,7 @@ class ParserGenerator(CoreParser):
             self.load_binary(path)
         else:
             self.set_templates(BinaryManager.filel2values(path, storage_options))
+        self._imported_templates = tuple(self.get_templates())
 
     def export_state(
         self, path: str | PathLike[str] | None = None, storage_options: dict[str, Any] | None = None

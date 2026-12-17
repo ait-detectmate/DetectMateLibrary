@@ -114,6 +114,38 @@ class TestParserGeneratorImportState:
         assert parser.get_templates() == ["previous event"]
 
 
+class TestParserGeneratorTrainingAfterImport:
+    def test_stop_training_without_logs_preserves_imported_event(self) -> None:
+        parser = DrainParser(config=DrainConfig(data_use_training=4))
+        templates = ["disk <*> full"]
+        parser.import_state(msgpack.packb(templates, use_bin_type=True))
+
+        parser.update_state("stop_training")
+        parsed = parser.process(sc.LogSchema({"log": "disk root full"}))
+
+        assert parser.get_templates() == templates
+        assert isinstance(parsed, sc.ParserSchema)
+        assert parsed["eventID"] == 0
+
+    def test_training_appends_new_templates_after_imported_events(self, tmp_path: Path) -> None:
+        parser = DrainParser(config=DrainConfig(depth=1, data_use_training=3))
+        templates = ["login <*> failed", "disk <*> full"]
+        snapshot = tmp_path / "templates.bin"
+        snapshot.write_bytes(msgpack.packb(templates, use_bin_type=True))
+        parser.import_state(str(snapshot))
+
+        for log in ("disk root full", "disk data full", "boot complete"):
+            parser.process(sc.LogSchema({"log": log}))
+        restored = parser.process(sc.LogSchema({"log": "disk home full"}))
+        learned = parser.process(sc.LogSchema({"log": "boot complete"}))
+
+        assert parser.get_templates() == [*templates, "boot complete"]
+        assert isinstance(restored, sc.ParserSchema)
+        assert isinstance(learned, sc.ParserSchema)
+        assert restored["eventID"] == 1
+        assert learned["eventID"] == 2
+
+
 class TestBaseParser:
     def test_not_ration_found(self):
         tree_matcher = TreeMatcher(LogTemplates(["hello there <*> kenobi"]))
