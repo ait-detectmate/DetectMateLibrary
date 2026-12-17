@@ -36,6 +36,12 @@ class TestFindLazyComponents:
 
         assert component is getattr(module, class_name)
 
+    def test_loaded_lazy_component_is_not_instantiated_by_eager_search(self):
+        assert parsers.LogBatcherParser  # cached into the module, needs an API key to build
+
+        # MatcherParser sorts after LogBatcherParser in dir(parsers), so the search passes it.
+        assert selc._find_component_from_type("matcher_parser", "parsers") is parsers.MatcherParser
+
     @pytest.mark.parametrize("module", [detectors, parsers, alert_aggregation])
     def test_lazy_method_types_match_the_config_defaults(self, module):
         for method_type, class_name in module.LAZY_METHOD_TYPES.items():

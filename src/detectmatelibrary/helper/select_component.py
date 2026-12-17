@@ -23,7 +23,13 @@ def _find_lazy_component(method_type: str, module: ModuleType) -> Optional[Compo
 
 
 def _default_instances(module: ModuleType) -> Iterator[tuple[str, Any]]:
-    for attr in dir(module):
+    """Yield a default instance of every eager export.
+
+    Lazy components are skipped: once imported they show up in
+    ``dir()``, but some cannot be built with default arguments.
+    """
+    lazy_components = set(module.LAZY_METHOD_TYPES.values())
+    for attr in (attr for attr in dir(module) if attr not in lazy_components):
         try:
             yield attr, getattr(module, attr)()
         except TypeError:
