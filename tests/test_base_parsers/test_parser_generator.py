@@ -6,6 +6,7 @@ from detectmateperformance.match_tree import TreeMatcher
 from detectmateperformance.types_ import LogTemplates
 
 import detectmatelibrary.schemas as sc
+from detectmatelibrary.bases.base_parsers import ParserStateLoadError
 from detectmatelibrary.bases.base_parsers.parser_generator import (
     BinaryManager,
     ParserGenerator,
@@ -123,6 +124,26 @@ class TestParserGeneratorImportState:
         with pytest.raises(ValueError, match="template strings"):
             parser.import_state(msgpack.packb(payload, use_bin_type=True))
 
+        assert parser.get_templates() == ["previous event"]
+
+    @pytest.mark.parametrize(
+        "snapshot",
+        [b"\xc1", msgpack.packb({"event": 0})],
+        ids=["invalid-messagepack", "invalid-templates"],
+    )
+    def test_import_corrupt_file_reports_path_and_preserves_templates(
+        self, tmp_path: Path, snapshot: bytes
+    ) -> None:
+        path = tmp_path / "templates.bin"
+        path.write_bytes(snapshot)
+        parser = ParserGenerator()
+        parser.set_templates(["previous event"])
+
+        with pytest.raises(ParserStateLoadError) as error:
+            parser.import_state(path)
+
+        assert str(path) in str(error.value)
+        assert error.value.__cause__ is not None
         assert parser.get_templates() == ["previous event"]
 
 

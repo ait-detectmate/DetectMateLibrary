@@ -164,6 +164,8 @@ Drain, Brain, and AECID-PG use `ParserGenerator` to learn templates from buffere
 
 Templates loaded with `import_state()` keep their order and event IDs when training ends. The parser appends newly learned templates after the restored templates. Stopping training with an empty buffer keeps the current matcher.
 
+Importing a corrupt snapshot file raises `ParserStateLoadError` with the file path. Import the exception from `detectmatelibrary.bases.base_parsers`.
+
 `export_state(path)` creates missing parent directories for local files by default. It warns and skips the file write if the parser has no templates yet.
 
 <!-- Start parser_generator_arguments -->

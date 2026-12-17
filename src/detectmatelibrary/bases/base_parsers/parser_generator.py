@@ -1,5 +1,5 @@
 import warnings
-from os import PathLike
+from os import PathLike, fspath
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, cast
@@ -68,6 +68,10 @@ def _get_best_config(
     return new_config
 
 
+class ParserStateLoadError(ValueError):
+    """Raised when a parser snapshot file contains invalid template data."""
+
+
 class BinaryManager:
     @staticmethod
     def values2binary(values: list[str]) -> bytes:
@@ -105,7 +109,11 @@ class BinaryManager:
     def filel2values(path: str | PathLike[str], storage_options: dict[str, Any] | None = None) -> list[str]:
         fs, filename = fsspec.url_to_fs(path, **(storage_options or {}))
         binary = cast(bytes, fs.cat_file(filename))
-        return BinaryManager.binary2values(binary)
+        try:
+            return BinaryManager.binary2values(binary)
+        except (ValueError, msgpack.UnpackException) as exc:
+            detail = str(exc) or "invalid MessagePack data"
+            raise ParserStateLoadError(f"Cannot load parser snapshot at {fspath(path)} ({detail})") from exc
 
 
 class ParserGenerator(CoreParser):
