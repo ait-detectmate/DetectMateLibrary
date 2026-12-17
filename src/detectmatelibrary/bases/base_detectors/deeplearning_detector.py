@@ -1,8 +1,7 @@
 
 from detectmatelibrary.common.detector import CoreDetector, CoreDetectorConfig
 
-from detectmatelibrary.utils.deep_learning.imodel import DeepModel
-from detectmatelibrary.utils.deep_learning._op import PAD
+from detectmatelibrary.utils.deep_learning.imodel import PAD, DeepModel
 from detectmatelibrary.utils.data_buffer import ArgsBuffer, BufferMode, DataBuffer
 
 from detectmatelibrary import schemas
