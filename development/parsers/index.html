@@ -2532,6 +2532,9 @@ returns, so a value set there is overwritten.</p>
 
 <h3 id="parser-generators">Parser generators</h3>
 <p>Drain, Brain, and AECID-PG use <code>ParserGenerator</code> to learn templates from buffered logs and merge templates during <a href="../federation/">federation</a>. Their configs inherit these additional fields from <code>ParserGeneratorConfig</code>. Each parser defines its own default <code>Finetune</code> search grid. The search runs when <code>auto_config</code> is enabled and <code>data_use_configure</code> is set.</p>
+<p>Templates loaded with <code>import_state()</code> keep their order and event IDs when training ends. The parser appends newly learned templates after the restored templates. Stopping training with an empty buffer keeps the current matcher.</p>
+<p>Importing a corrupt snapshot file raises <code>ParserStateLoadError</code> with the file path. Import the exception from <code>detectmatelibrary.bases.base_parsers</code>.</p>
+<p>Parser generators save templates to a single MessagePack file. Tracker detectors save their state to a directory. For local parser snapshots, <code>export_state(path)</code> creates missing parent directories by default. It warns and skips the file write if the parser has no templates yet.</p>
 <!-- Start parser_generator_arguments -->
 <details class="note" open="open">
 <summary>params</summary>

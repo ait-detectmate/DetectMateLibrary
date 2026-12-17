@@ -1055,6 +1055,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Examples">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#save-and-load-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save and load templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2206,6 +2223,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Examples">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#save-and-load-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save and load templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2275,10 +2309,11 @@
 <table>
 <thead>
 <tr>
-<th>Learns from training data</th>
+<th>Use train data</th>
 <th>Auto-configuration</th>
 <th>Needs <code>events</code></th>
 <th>Federation</th>
+<th>Can store data</th>
 </tr>
 </thead>
 <tbody>
@@ -2286,6 +2321,7 @@
 <td>✅</td>
 <td>✅</td>
 <td>❌</td>
+<td>✅</td>
 <td>✅</td>
 </tr>
 </tbody>
@@ -2346,6 +2382,14 @@ from its local training buffer. Templates learned only by other participants are
 
 <span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="n">matching_log</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># template not found</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">parser</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">log</span><span class="p">(</span><span class="n">new_training_log</span><span class="p">))[</span><span class="s2">"template"</span><span class="p">])</span>  <span class="c1"># bella ciao bella ciao</span>
+</code></pre></div>
+<h3 id="save-and-load-templates">Save and load templates</h3>
+<p>Use the trained <code>parser</code> from the first example to save its templates to a file and load them into a new parser. See <a href="../#parser-generators">Parser generators</a>.</p>
+<div class="language-python highlight"><pre><span></span><code><span class="n">snapshot</span> <span class="o">=</span> <span class="s2">"snapshots/brain.msgpack"</span>
+<span class="n">parser</span><span class="o">.</span><span class="n">export_state</span><span class="p">(</span><span class="n">snapshot</span><span class="p">)</span>
+
+<span class="n">restored</span> <span class="o">=</span> <span class="n">BrainParser</span><span class="p">()</span>
+<span class="n">restored</span><span class="o">.</span><span class="n">import_state</span><span class="p">(</span><span class="n">snapshot</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="configuration-file">Configuration file</h2>
 <p>This file sets the initial training size to two logs. See <a href="#configuration-arguments">Configuration arguments</a> for the remaining defaults.</p>
