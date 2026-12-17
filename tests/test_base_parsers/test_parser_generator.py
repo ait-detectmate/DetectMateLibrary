@@ -62,6 +62,18 @@ class TestParserGeneratorExportState:
         assert parser.export_state(path, storage_options={"auto_mkdir": True}) is None
         assert path.read_bytes() == parser.to_binary()
 
+    def test_export_before_training_finishes_warns_and_preserves_snapshot(self, tmp_path: Path) -> None:
+        path = tmp_path / "templates.bin"
+        saved_snapshot = msgpack.packb(["previous event"], use_bin_type=True)
+        path.write_bytes(saved_snapshot)
+        parser = DrainParser(config=DrainConfig(data_use_training=2))
+        parser.process(sc.LogSchema({"log": "job finished"}))
+
+        with pytest.warns(UserWarning, match="no templates"):
+            assert parser.export_state(str(path)) is None
+
+        assert path.read_bytes() == saved_snapshot
+
     def test_state_round_trip_at_fsspec_uri(self) -> None:
         uri = "memory://parser_generator_tests/templates.bin"
         source = ParserGenerator()

@@ -1,3 +1,4 @@
+import warnings
 from os import PathLike
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -213,5 +214,11 @@ class ParserGenerator(CoreParser):
         """Save the templates to a file or return them as bytes."""
         if path is None:
             return self.to_binary()
-        BinaryManager.values2bfile(self.get_templates(), path, storage_options)
+
+        templates = self.get_templates()
+        if not templates:
+            warnings.warn(f"Skipping state export for {self.name} because it has no templates.", stacklevel=2)
+            return None
+
+        BinaryManager.values2bfile(templates, path, storage_options)
         return None
