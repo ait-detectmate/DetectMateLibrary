@@ -136,8 +136,9 @@ class PersistencySaveError(Exception):
 def _load_model(
     read_file: Callable[[str], bytes], metadata: dict[str, Any], runtime_kwargs: dict[str, Any]
 ) -> EventPersistency:
-    # Retain runtime options such as the detector's variable converter.
-    data_kwargs = restore_tracker_options({**runtime_kwargs, **metadata.get("event_data_kwargs", {})})
+    # The receiver's options win: it keeps its own detector params and its
+    # converter. The snapshot only fills options the receiver does not set.
+    data_kwargs = restore_tracker_options({**metadata.get("event_data_kwargs", {}), **runtime_kwargs})
     model = EventPersistency(event_data_kwargs=data_kwargs)
     model.events_seen = set(metadata["events_seen"])
     event_struct = model.event_struct
