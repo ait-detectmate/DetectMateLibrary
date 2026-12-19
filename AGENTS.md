@@ -157,6 +157,7 @@ A layer between `common/` and `detectors`, imported as `from detectmatelibrary.b
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, MissingValue, Charset, ValueRange, BigramFrequency).
   - NewEvent and EventSequence subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
+  JAX/Flax are imported only by `utils/deep_learning/` models and the `DeeplogDetector`/`LogBertDetector` modules, which `detectors/__init__.py` loads lazily; keep `base_detectors/` (incl. `deeplearning_detector.py`) free of JAX imports. Lazily exported components are listed in their package's `LAZY_METHOD_TYPES` so `selectComponent` can find them (`tests/test_others/test_lazy_imports.py` guards this).
 
 The default `CoreComponent` state methods warn when saving or loading is unsupported. `TrackerDetector` saves detector state to a directory or returns ZIP bytes. `ParserGenerator` (Drain, Brain, and AECID-PG) saves learned templates to a single MessagePack file or returns snapshot bytes. A `persist:` block on a non-tracker detector is a validation error.
 

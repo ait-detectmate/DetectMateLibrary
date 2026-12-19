@@ -1,6 +1,10 @@
 
 from abc import ABC, abstractmethod
 
+# Event id that fills a window before its session's first event. -1 is taken: a log that matches
+# no template. Kept here, away from the JAX code, so the detector bases import without JAX.
+PAD = -2
+
 
 class DeepModel(ABC):
     def __init__(self) -> None:

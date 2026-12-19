@@ -21,6 +21,11 @@ _LAZY = {
     "LogBertDetector": ".logbert_detector",
     "LogBertDetectorConfig": ".logbert_detector",
 }
+# method_type -> lazy component, so selectComponent can find them without importing the rest.
+LAZY_METHOD_TYPES = {
+    "deeplog_detector": "DeeplogDetector",
+    "logbert_detector": "LogBertDetector",
+}
 
 
 def __getattr__(name: str) -> Any:
