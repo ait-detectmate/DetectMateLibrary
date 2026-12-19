@@ -1,5 +1,6 @@
 
 import detectmatelibrary.utils.deep_learning._op as op
+from detectmatelibrary.utils.deep_learning.imodel import PAD
 import detectmatelibrary.utils.deep_learning.deeplog as deeplog
 import detectmatelibrary.utils.deep_learning.logbert as logbert
 
@@ -96,7 +97,7 @@ def random_windows(n: int, size: int) -> list[tuple[int, ...]]:
 def padded_windows(n: int, size: int) -> list[tuple[int, ...]]:
     """random_windows with the first i % size events of window i set to PAD, as
     at the start of a session."""
-    return [(op.PAD,) * (i % size) + w[i % size:] for i, w in enumerate(random_windows(n, size))]
+    return [(PAD,) * (i % size) + w[i % size:] for i, w in enumerate(random_windows(n, size))]
 
 
 def validation_alert_share(model: Any, top_k: int, windows: list[tuple[int, ...]]) -> float:
@@ -273,7 +274,7 @@ class TestLogBert:
         loss_mlkp, _ = logbert.window_losses(model, params, x, jnp.zeros_like(x))  # every event masked
 
         assert jnp.isfinite(loss_mlkp).all()
-        assert (loss_mlkp[x == op.PAD] == 0).all() and (loss_mlkp[x != op.PAD] > 0).all()
+        assert (loss_mlkp[x == PAD] == 0).all() and (loss_mlkp[x != PAD] > 0).all()
 
     @pytest.mark.deeplearning
     def test_padding_is_not_scored(self) -> None:

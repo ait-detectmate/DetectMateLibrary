@@ -19,8 +19,9 @@ from detectmatelibrary.schemas import BaseSchema
 from detectmatelibrary.tools.logging import logger, setup_logging
 
 
-from typing import Any, Self
+from typing import Any, Self, Optional
 from pydantic import Field
+import warnings
 
 
 setup_logging()
@@ -32,11 +33,11 @@ class CoreConfig(BasicConfig):
     start_id: int = Field(
         default=10, description="Number used to start the unique ID generator."
     )
-    data_use_training: int | None = Field(
+    data_use_training: Optional[int] = Field(
         default=None,
         description="Number of logs used for training. None skips training.",
     )
-    data_use_configure: int | None = Field(
+    data_use_configure: Optional[int] = Field(
         default=None,
         description="Number of logs used for the configuration step. None skips it.",
     )
@@ -52,7 +53,7 @@ class CoreConfig(BasicConfig):
             "before the buffer spills to Parquet files on disk, in parts of this many records."
         ),
     )
-    train_buffer_dir: str | None = Field(
+    train_buffer_dir: Optional[str] = Field(
         default=None,
         description=(
             "Local directory for the spilled training buffer. None uses the system temp "
@@ -60,10 +61,10 @@ class CoreConfig(BasicConfig):
             "removed after training reads it; a killed process leaves it behind."
         ),
     )
-    connector_name: str | None = Field(
+    connector_name: Optional[str] = Field(
         default=None, description="Add a connector to the output schema.",
     )
-    connector_url: str | None = Field(
+    connector_url: Optional[str] = Field(
         default=None, description="Set up the URL of the connector for the output schema.",
     )
 
@@ -102,6 +103,7 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             name=self.name,
         )
 
+    # ------ Federation components----
     def from_binary(self, binary: bytes) -> Self:
         """Construct a component with this configuration and load its state."""
         component = self._new_for_binary()
@@ -119,26 +121,21 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
             output_schema=self.output_schema,
         )
 
+    # ------ Import/Export components -----
     def export_state(
-        self,
-        path: str | None = None,
-        storage_options: dict[str, Any] | None = None,
+        self, path: Optional[str] = None, storage_options: Optional[dict[str, Any]] = None,
     ) -> bytes | None:
-        """Save this component's state.
-
-        The base has none, so returns None. Components with state
-        override this (see base_detectors.TrackerDetector).
-        """
+        """Save this component's state."""
+        warnings.warn(f"{self.name} does not support saving state")
         return None
 
     def import_state(
-        self, path: str | bytes, storage_options: dict[str, Any] | None = None
+        self, path: str | bytes, storage_options: Optional[dict[str, Any]] = None
     ) -> None:
-        """Restore this component's state.
+        """Restore this component's state."""
+        warnings.warn(f"{self.name} does not support load state")
 
-        The base has none, so does nothing.
-        """
-
+    # ----- Component state methods ----
     def update_state(self, state: StatesL) -> None:
         if state == "keep_configuring" and self.config.use_config_data_as_training:
             logger.warning(
@@ -151,6 +148,7 @@ class CoreComponent(Component[TInput, TOutput], FedOperations):
     def get_state(self) -> str:
         return self.fitlogic.get_last_state()
 
+    # ---- Run component methods -----
     def get_window_size(self) -> int:
         return self.data_buffer.get_window_size()
 

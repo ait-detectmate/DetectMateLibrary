@@ -24,3 +24,13 @@ def selectComponents(
 ```python title="Example"
 --8<-- "docs/examples/others/select_component.py:pickyou"
 ```
+
+## Components with heavy dependencies
+
+Some components are loaded lazily: `DeeplogDetector` and `LogBertDetector` (JAX/Flax),
+`LogBatcherParser` and `AlertBERTAggregation`. `selectComponent` finds them by `method_type`
+and imports their dependencies only when one of them is selected, so picking any other
+component stays fast.
+
+A new lazily exported component must be listed in its package's `LAZY_METHOD_TYPES`
+(`method_type` → class name) so that `selectComponent` can find it.

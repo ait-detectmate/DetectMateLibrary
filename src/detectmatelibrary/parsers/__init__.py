@@ -46,6 +46,9 @@ from .template_matcher import MatcherParser, MatcherParserConfig
 
 __all__.extend(["MatcherParser", "MatcherParserConfig"])
 
+# method_type -> lazy component, so selectComponent can find it without importing the rest.
+LAZY_METHOD_TYPES = {"logbatcher_parser": "LogBatcherParser"}
+
 
 def __getattr__(name):
     """Load LogBatcher only when one of its exports is requested."""
