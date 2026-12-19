@@ -183,6 +183,22 @@ class TestFederationStorage:
             restored.import_state(str(tmp_path / name))
             assert restored.persistency.get_events_seen() == expected
 
+    def test_stacked_binaries_start_no_saver(self) -> None:
+        config = TrackerDetectorConfig(persist=PersistConfig(path="memory://tracker_stack/state"))
+        with _Recorder(config=config) as receiver:
+            receiver.stack([_Recorder().to_binary(), _Recorder().to_binary()])
+
+            stacked = receiver._components - {receiver}
+            assert receiver.saver is not None
+            assert len(stacked) == 2 and all(component.saver is None for component in stacked)
+
+    def test_stacking_keeps_the_receivers_persist(self) -> None:
+        persist = PersistConfig(path="memory://tracker_stack/state")
+        with _Recorder(config=TrackerDetectorConfig(persist=persist)) as receiver:
+            receiver.stack(_Recorder().to_binary())
+
+            assert receiver.config.persist == persist
+
     def test_federation_does_not_create_temporary_files(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

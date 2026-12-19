@@ -12,7 +12,7 @@ from detectmatelibrary.utils.time_format_handler import TimeFormatHandler
 
 from detectmatelibrary.schemas import ParserSchema
 
-from typing_extensions import override
+from typing_extensions import Self, override
 from typing import Any, Dict, Optional, cast
 from pydantic import Field
 
@@ -152,6 +152,12 @@ class TrackerDetector(CoreDetector):
             self.saver.stop()
 
     # ---- federation ---------------------------------------------------------
+
+    @override
+    def _new_for_binary(self) -> Self:
+        """Build a copy for a stacked binary without persist: it must not
+        start a saver on the receiver's path."""
+        return type(self)(name=self.name, config=self.config.model_copy(update={"persist": None}))
 
     @override
     def to_binary(self) -> bytes:

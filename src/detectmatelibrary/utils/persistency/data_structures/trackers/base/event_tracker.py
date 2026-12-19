@@ -136,8 +136,14 @@ class EventTracker(EventDataset):
         else:
             instance = cls(**kwargs)
         for name, tracker_state in state["trackers"].items():
+            tracker_state = cls._with_store_options(tracker_state, kwargs)
             instance.multi_tracker.single_trackers[name] = single_tracker_cls.from_state(tracker_state)
         return instance
+
+    @staticmethod
+    def _with_store_options(tracker_state: Dict[str, Any], options: Dict[str, Any]) -> Dict[str, Any]:
+        """Hook: adapt a saved tracker state to the loading store's options."""
+        return tracker_state
 
     def __repr__(self) -> str:
         strs = format_dict_repr(self.multi_tracker.get_trackers(), indent="\t")

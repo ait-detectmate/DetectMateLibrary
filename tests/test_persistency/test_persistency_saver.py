@@ -159,9 +159,9 @@ class TestPersistencySaverSaveLoad:
         assert p2.event_struct.data_kwargs == {}
 
     def test_load_keeps_live_event_data_kwargs(self):
-        """Loading keeps the live tracker arguments a save cannot hold, such as
-        a converter function, for the store and every tracker; an argument that
-        was saved still wins."""
+        """Loading keeps the live tracker arguments, including ones a save
+        cannot hold such as a converter function, for the store and every
+        tracker: the receiver's arguments win over the saved ones."""
         def upper(variables):
             return {name.upper(): value for name, value in variables.items()}
 
@@ -173,12 +173,33 @@ class TestPersistencySaverSaveLoad:
         live = {"converter_function": upper, "classification": {"segment_thresholds": [0.9]}}
         p2 = EventPersistency(event_data_kwargs=live)
         PersistencySaver(p2, PersistencySaverConfig(path="memory://live_kwargs_test/state")).load()
-        assert p2.event_struct.data_kwargs == {"converter_function": upper, "classification": saved}
+        assert p2.event_struct.data_kwargs == live
         assert p2.get_events_data()["E1"].converter_function is upper
 
         p2.ingest_event(event_id="E2", event_template="t", variables=["w"], named_variables={})
         tracker = p2.get_events_data()["E2"].get_data()["VAR_0"]
-        assert tracker.classification.segment_thresholds == [0.5]
+        assert tracker.classification.segment_thresholds == [0.9]
+
+    def test_load_rebuilds_saved_trackers_with_the_receivers_options(self):
+        p = EventPersistency(event_data_kwargs={"classification": {"segment_thresholds": [0.5]}})
+        p.ingest_event(event_id="E1", event_template="t", variables=["v"], named_variables={})
+        PersistencySaver(p, PersistencySaverConfig(path="memory://saved_trackers_test/state")).save()
+
+        p2 = EventPersistency(event_data_kwargs={"classification": {"segment_thresholds": [0.9]}})
+        PersistencySaver(p2, PersistencySaverConfig(path="memory://saved_trackers_test/state")).load()
+        tracker = p2.get_events_data()["E1"].get_data()["var_0"]
+        assert tracker.classification.segment_thresholds == [0.9]
+        assert tracker.unique_set == {"v"}
+
+    def test_load_fills_event_data_kwargs_the_receiver_does_not_set(self):
+        saved = {"segment_thresholds": [0.5]}
+        p = EventPersistency(event_data_kwargs={"classification": saved})
+        p.ingest_event(event_id="E1", event_template="t", variables=["v"], named_variables={})
+        PersistencySaver(p, PersistencySaverConfig(path="memory://fill_kwargs_test/state")).save()
+
+        p2 = EventPersistency()
+        PersistencySaver(p2, PersistencySaverConfig(path="memory://fill_kwargs_test/state")).load()
+        assert p2.event_struct.data_kwargs == {"classification": saved}
 
 
 class TestPersistencySaverTriggers:
