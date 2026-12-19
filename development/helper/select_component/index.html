@@ -1771,6 +1771,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#components-with-heavy-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Components with heavy dependencies
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2108,6 +2119,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#components-with-heavy-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Components with heavy dependencies
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2162,6 +2184,13 @@
 <span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">))</span>  <span class="c1"># 2</span>
 </code></pre></div>
+<h2 id="components-with-heavy-dependencies">Components with heavy dependencies</h2>
+<p>Some components are loaded lazily: <code>DeeplogDetector</code> and <code>LogBertDetector</code> (JAX/Flax),
+<code>LogBatcherParser</code> and <code>AlertBERTAggregation</code>. <code>selectComponent</code> finds them by <code>method_type</code>
+and imports their dependencies only when one of them is selected, so picking any other
+component stays fast.</p>
+<p>A new lazily exported component must be listed in its package's <code>LAZY_METHOD_TYPES</code>
+(<code>method_type</code> → class name) so that <code>selectComponent</code> can find it.</p>
 
 
 
