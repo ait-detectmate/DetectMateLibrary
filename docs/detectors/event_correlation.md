@@ -13,9 +13,9 @@ Input and output schemas in the pipeline
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ✅ picks the time windows and `max_observations` | ❌ (optional, adds variable values to the event) | ✅ (rules only) |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ✅ | ❌ | ✅ | ✅ |
 
 ## Description
 
