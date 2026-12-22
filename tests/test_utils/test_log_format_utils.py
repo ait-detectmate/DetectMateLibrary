@@ -43,3 +43,10 @@ def test_syslog_without_year_assumes_current_year():
     dt = datetime.strptime(f"{year} {s}", "%Y %b %d %H:%M:%S")
     dt = dt.replace(tzinfo=timezone.utc)
     assert tfh.parse_timestamp(s) == str(int(dt.timestamp()))
+
+
+def test_syslog_day_padded_with_space():
+    # Syslog pads the days 1 to 9 to two characters: 'Dec  1', not 'Dec 1'
+    s = "Dec  1 10:00:00"
+    dt = datetime(datetime.now().year, 12, 1, 10, tzinfo=timezone.utc)
+    assert tfh.parse_timestamp(s) == str(int(dt.timestamp()))
