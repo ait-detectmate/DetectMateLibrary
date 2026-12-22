@@ -3,6 +3,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import torch
 from pydantic import ValidationError
 
 from detectmatelibrary.alert_aggregation import alertbert
@@ -12,6 +13,8 @@ from detectmatelibrary.alert_aggregation.alertbert import (
 )
 from detectmatelibrary.bases.base_alert_aggregation import DensityClusteringAggregation
 from detectmatelibrary.schemas import AggregateSchema, DetectorSchema
+from detectmatelibrary.utils.alertbert.datasets import AlertDataset
+from detectmatelibrary.utils.alertbert.models import MaskedLanguageModel
 
 
 def make_alerts(count: int) -> list[DetectorSchema]:
@@ -153,6 +156,16 @@ def test_alertbert_discards_alerts_outside_delta(tmp_path: Path) -> None:
     assert aggregator.discard_alert_fn(alerts) == [True, True, False]
 
 
+TINY_MODEL: dict[str, Any] = {
+    "n_heads": 2,
+    "dim_per_head": 4,
+    "context_size": 16,
+    "batch_size": 2,
+    "updates": (60, 90),
+    "warm_up_steps": 2,
+}
+
+
 def make_small_config(**overrides: Any) -> AlertBERTAggregationConfig:
     return AlertBERTAggregationConfig(
         **{"buffer_size": 100, "val_size": 100, "save_model": False, **overrides}
@@ -273,15 +286,7 @@ def test_stop_training_without_new_alerts_keeps_the_model(
 
 def test_model_can_be_trained_again() -> None:
     aggregator = AlertBERTAggregation(
-        config=make_small_config(
-            data_use_training=5,
-            n_heads=2,
-            dim_per_head=4,
-            context_size=16,
-            batch_size=2,
-            updates=(60, 90),
-            warm_up_steps=2,
-        )
+        config=make_small_config(data_use_training=5, **TINY_MODEL)
     )
     alerts = make_alerts(1200)
     feed(aggregator, alerts[:600])
@@ -324,3 +329,20 @@ def test_aggregating_without_model_raises(
 
     with pytest.raises(RuntimeError, match="data_use_training"):
         feed(aggregator, make_alerts(100))
+
+
+def test_loaded_model_uses_the_saved_weights(tmp_path: Path) -> None:
+    saving = {"path": str(tmp_path), "model_id": "saved", "save_model": True, **TINY_MODEL}
+    alerts = make_alerts(300)
+    MaskedLanguageModel(make_small_config(**saving)).fit(
+        AlertDataset(alerts[:200]), AlertDataset(alerts[200:])
+    )
+
+    loaded = AlertBERTAggregation(config=make_small_config(train_model=False, **saving)).mlm
+
+    saved_weights = torch.load(tmp_path / "saved" / "model.pt", weights_only=True)
+    loaded_weights = loaded.state_dict()
+    assert loaded_weights.keys() == saved_weights.keys()
+    for name, weights in saved_weights.items():
+        assert torch.equal(loaded_weights[name].cpu(), weights.cpu()), name
+    assert not loaded.training
