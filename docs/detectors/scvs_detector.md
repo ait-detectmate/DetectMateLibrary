@@ -33,9 +33,9 @@ Input and output schemas in the pipeline
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ❌ | ❌ | ✅  |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ❌ | ❌ | ✅  | ✅ |
 
 ## Description
 

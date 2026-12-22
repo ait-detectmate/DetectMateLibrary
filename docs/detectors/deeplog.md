@@ -20,9 +20,9 @@ Input and output schemas in the pipeline
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ✅ fine-tunes the model | ❌ | ❌ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ✅ fine-tunes the model | ❌ | ❌ | ❌ |
 
 
 ## Example

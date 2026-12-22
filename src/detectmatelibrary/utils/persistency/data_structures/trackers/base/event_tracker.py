@@ -71,7 +71,9 @@ class EventTracker(EventDataset):
         """Serialize full tracker state to MessagePack bytes.
 
         Note: converter_function is not serialized (lambdas cannot be pickled).
-        After load(), converter_function is reset to the identity default.
+        EventTracker.load() resets it to the identity default; subclasses such
+        as EventStabilityTracker take it from load()'s kwargs, and _load_model
+        passes the store's live tracker arguments there.
         """
         state = {
             "single_tracker_type": self.single_tracker_type.__name__,

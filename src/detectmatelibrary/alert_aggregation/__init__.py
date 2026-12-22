@@ -13,6 +13,9 @@ __all__ = [
     "LogIDCountAggegationConfig",
 ]
 
+# method_type -> lazy component, so selectComponent can find it without importing the rest.
+LAZY_METHOD_TYPES = {"AlertBERTAggregation": "AlertBERTAggregation"}
+
 
 def __getattr__(name):
     """Load AlertBERT only when one of its exports is requested."""

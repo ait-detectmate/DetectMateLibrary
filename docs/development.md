@@ -50,6 +50,30 @@ marker and are skipped by default. Either `--run-deeplearning` or
 uv run --dev pytest --run-deeplearning -m deeplearning
 ```
 
+## Cross-repo checks
+
+Every pull request runs the Ecosystem check from
+[DetectMateWorkspace](https://github.com/ait-detectmate/DetectMateWorkspace). It tests the PR's
+Library commit together with the other DetectMate repos at their last known-good commits. It
+runs two suites: the cross-repo tests in DetectMateWorkspace (`fast`) and the DetectMateService
+tests against this Library (`service`). So a change that breaks the Service fails in the Library
+PR.
+
+If your change needs an open PR in another DetectMate repo, add a line to the PR description,
+so the check tests the two PRs together:
+
+```text title="Pair two PRs"
+Depends-On: ait-detectmate/<Repo>#<number>
+```
+
+To run the same suites locally, clone DetectMateWorkspace and follow its README. Then, from the
+DetectMateWorkspace folder:
+
+```console title="Run the cross-repo suites"
+uv run ws suite fast
+uv run ws suite service
+```
+
 ## Implement auto-configuration in a detector
 
 The user-facing side of auto-configuration is described in the [Detectors overview](detectors.md#auto-configuration-optional). This section covers what a detector has to implement to support it.
