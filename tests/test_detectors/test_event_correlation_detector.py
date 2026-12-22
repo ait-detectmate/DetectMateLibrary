@@ -443,6 +443,15 @@ class TestEventCorrelationDetectorTraining:
         _run(detector, lines)
         assert {rule[1:3] for rule in _rules(detector)} & {(3, 4), (4, 3)}
 
+    def test_missed_hypothesis_frees_its_pair(self):
+        """With max_observations 2, one hit is already enough: a miss right
+        after it ends the hypothesis, and the pair is learned later."""
+        first = [(1, EPOCH), (2, EPOCH + 1), (1, EPOCH + 10), (2, EPOCH + 20)]
+        second, _ = _pairs(40, start=EPOCH + 100)
+        detector = _detector(training=len(first + second), max_observations=2)
+        _run(detector, first + second)
+        assert _rules(detector) == {("forward", 1, 2, 1), ("back", 2, 1, 1)}
+
     def test_idle_hypothesis_is_discarded(self):
         """With max_hypotheses 1, the pair 3/4 is only learned once the
         backward hypothesis about 1 and 2 (seed 1), idle for dtime_discard, is

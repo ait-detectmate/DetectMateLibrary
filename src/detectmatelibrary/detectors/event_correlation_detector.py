@@ -639,7 +639,7 @@ class HypothesisManager:
 
         if result == HIT and status is PairStatus.STABLE:
             self._learn_rule(hypothesis)
-        elif result == MISS and status is PairStatus.UNSTABLE:
+        elif status is not PairStatus.NOTDECIDED:
             self._hypotheses.drop(hypothesis)
 
     def _learn_rule(self, hypothesis: Hypothesis) -> None:
