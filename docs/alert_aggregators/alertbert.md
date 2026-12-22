@@ -21,7 +21,15 @@ The method uses two thresholds, $\delta$ and $\theta$.
 Two alerts will be assigned to the same group if the time difference between them is $\leq\delta$ and the cosine distance of their embeddings is $\leq\delta/\theta$.
 The aggregator computes the time difference between the last logs associated with the two alerts. It expects alerts in timestamp order.
 
-To obtain embeddings, specify the path to a saved masked language model or configure the number of training alerts and the features to use as model inputs. To add a feature during preprocessing, assign it to `alert['alertDetails']['<feature-name>']` and refer to it in the configuration as `alertDetails:<feature-name>`.
+To obtain embeddings, AlertBERT either trains a masked language model or loads a saved one:
+
+- **Train a model:** set `data_use_training` and the features to use as model inputs. AlertBERT collects alerts during the training phase, trains the model when the next batch arrives, and starts aggregating with that batch. It gives no output before that.
+- **Load a saved model:** set `train_model: false` and point `path` and `model_id` to the model. No training phase is needed.
+
+!!! warning "`data_use_training` counts batches, not alerts"
+    AlertBERT works on batches of `buffer_size` alerts, and each batch counts as one training step. With the default `buffer_size` of 1000, `data_use_training: 60` collects 60000 alerts. This total includes the alerts dropped by `skip_first` and the last `val_size` alerts, which are used for validation. With the defaults, 50000 alerts are left for training.
+
+To add a feature during preprocessing, assign it to `alert['alertDetails']['<feature-name>']` and refer to it in the configuration as `alertDetails:<feature-name>`.
 
 ## Example
 
@@ -60,14 +68,13 @@ All parameters this alert aggregator accepts, grouped by the YAML block they go 
     | `delta` | number | 10.0 | specific | The threshold for the clustering. Defaults to 10.0. |
     | `model_id` | string | AlertBERT_aggregator | specific | The unique identifier of the model. Defaults to 'AlertBERT_aggregator_<current_datetime>'. |
     | `path` | string | alertbert_models | specific | The path to the save location of the AlertBERT model. Defaults to 'alertbert_models'. |
-    | `train_model` | boolean | True | specific | Whether to train the AlertBERT model. If False, the model will be loaded from disk. Defaults to False. |
+    | `train_model` | boolean | True | specific | Whether to train the AlertBERT model on the alerts of the training phase (see data_use_training). If False, the model will be loaded from disk. Defaults to True. |
     | `save_model` | boolean | True | specific | Whether to save the trained AlertBERT model to disk. Defaults to True. |
     | `theta` | number | 20.0 | specific | The parameter for the time-cosine-distance. Defaults to 20.0. |
     | `dim_reduction` | integer | 2 | specific | The dimension to which the alert embeddings will be reduced via PCA before clustering. Defaults to 2. |
     | `clustering_backend` | string | detectmate | specific | The backend to use for clustering. The option "detectmate" uses the implementation inherited from the parent class, the option "scipy" uses the implementation of the AlertBERT model. Defaults to "detectmate". |
     | `layers` | array | ('embedding', 'encoder') | specific | The layers of the AlertBERT model to use for obtaining the alert embeddings. Defaults to ("embedding", "encoder"). |
-    | `train_size` | integer | 50000 | specific | The number of alerts to use for training the AlertBERT model. Defaults to 50000. |
-    | `val_size` | integer | 10000 | specific | The number of alerts to use for validation during training of the AlertBERT model. Defaults to 10000. |
+    | `val_size` | integer | 10000 | specific | The number of alerts to use for validation during training of the AlertBERT model. They are the last alerts of the training phase. Defaults to 10000. |
     | `skip_first` | integer | 0 | specific | The number of alerts to skip before starting to collect alerts for training the AlertBERT model. Defaults to 0. |
     | `min_freq` | integer | 10 | specific | The minimum frequency of tokens to be included in the vocabulary of the AlertBERT model. Defaults to 10. |
     | `features` | array | ('description',) | specific | The keys of fields of the alerts to use as features for training the AlertBERT model. Fields within the 'alertDetails' field can be accessed by the syntax 'alertDetails:fieldName'. Defaults to ("description",). |
@@ -84,7 +91,7 @@ All parameters this alert aggregator accepts, grouped by the YAML block they go 
     | `lr` | number | 0.005 | specific | The learning rate for training the AlertBERT model. Defaults to 5e-3. |
     | `warm_up_steps` | integer | 20 | specific | The number of warm-up steps for training the AlertBERT model. Defaults to 100. |
     | `start_id` | integer | 10 | shared | Number used to start the unique ID generator. |
-    | `data_use_training` | integer, null | None | shared | Number of logs used for training. None skips training. |
+    | `data_use_training` | integer, null | None | shared | The number of batches to use for training the AlertBERT model, including the alerts for skip_first and val_size. A batch holds buffer_size alerts, so 60 batches of 1000 alerts are 60000 alerts. None skips training. |
     | `data_use_configure` | integer, null | None | shared | Number of logs used for the configuration step. None skips it. |
     | `use_config_data_as_training` | boolean | True | shared | Reuse configuration records as training data. |
     | `train_buffer_max_records` | integer | 100000 | shared | Configure records kept in memory for training (use_config_data_as_training) before the buffer spills to Parquet files on disk, in parts of this many records. |

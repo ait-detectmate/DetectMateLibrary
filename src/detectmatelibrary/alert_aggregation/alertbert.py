@@ -3,14 +3,16 @@ from datetime import datetime as dt
 from typing import Any, Literal, cast
 
 from pydantic import Field, NonNegativeFloat
+from typing_extensions import override
 
 from detectmatelibrary.bases.base_alert_aggregation import (
     DensityClusteringAggregation,
     DensityClusteringAggregationConfig,
 )
+from detectmatelibrary.common._core_op._fit_logic import FitLogicState
 from detectmatelibrary.schemas import AggregateSchema, DetectorSchema
 from detectmatelibrary.tools.logging import logger
-from detectmatelibrary.utils.alertbert.datasets import AlertDataset, split_alert_dataset
+from detectmatelibrary.utils.alertbert.datasets import AlertDataset
 from detectmatelibrary.utils.alertbert.models import (
     AlertBERT,
     MaskedLanguageModel,
@@ -41,9 +43,10 @@ class AlertBERTAggregationConfig(DensityClusteringAggregationConfig):
     )
     train_model: bool = Field(
         default=True,
-        description="""Whether to train the AlertBERT model.
+        description="""Whether to train the AlertBERT model on the alerts of the training phase
+            (see data_use_training).
             If False, the model will be loaded from disk.
-            Defaults to False.""",
+            Defaults to True.""",
     )
     save_model: bool = Field(
         default=True,
@@ -87,13 +90,16 @@ class AlertBERTAggregationConfig(DensityClusteringAggregationConfig):
     )
 
     # data
-    train_size: int = Field(
-        default=50000,
-        description="The number of alerts to use for training the AlertBERT model. Defaults to 50000."
+    data_use_training: int | None = Field(
+        default=None,
+        description="""The number of batches to use for training the AlertBERT model, including the
+            alerts for skip_first and val_size. A batch holds buffer_size alerts, so 60 batches of
+            1000 alerts are 60000 alerts. None skips training.""",
     )
     val_size: int = Field(
         default=10000,
         description="""The number of alerts to use for validation during training of the AlertBERT model.
+            They are the last alerts of the training phase.
             Defaults to 10000."""
     )
     skip_first: int = Field(
@@ -184,21 +190,41 @@ class AlertBERTAggregationConfig(DensityClusteringAggregationConfig):
                     self.delta
                 }). For theta <= delta, AlertBERT is equivalent to TimeDelta!"
             )
-        if self.buffer_size > self.train_size + self.val_size:
-            logger.info(
-                f"The buffer size {
-                    self.buffer_size
-                } is larger than the training and validation size ({
-                    self.train_size + self.val_size
-                })."
+        if self.train_model:
+            self._check_train_size()
+
+    def _collected_alerts(self) -> int | None:
+        """Return how many alerts the training phase collects.
+
+        Returns:
+            int | None: The number of alerts, or None if data_use_training is not set.
+        """
+        if self.data_use_training is None:
+            return None
+        steps = self.data_use_training
+        if self.use_config_data_as_training:
+            steps += self.data_use_configure or 0
+        return steps * self.buffer_size if self.buffer_mode == BufferMode.BATCH else steps
+
+    def _check_train_size(self) -> None:
+        """Check that the training phase collects enough alerts.
+
+        Raises:
+            ValueError: If no alerts are left for training.
+        """
+        if (collected := self._collected_alerts()) is None:
+            return
+        train_size = collected - self.skip_first - self.val_size
+        if train_size <= 0:
+            raise ValueError(
+                f"The training phase collects {collected} alerts, but skip_first ({self.skip_first}) and "
+                f"val_size ({self.val_size}) leave none for training. Increase data_use_training, which "
+                "counts batches of buffer_size alerts."
             )
-        if self.train_size < self.context_size * self.batch_size:
+        if train_size < self.context_size * self.batch_size:
             logger.error(
-                f"The training size {self.train_size} is smaller than context size ({
-                    self.context_size
-                }) * batch size ({
-                    self.batch_size
-                }). This will lead to empty batches during training!"
+                f"The training size {train_size} is smaller than context size ({self.context_size}) * "
+                f"batch size ({self.batch_size}). This will lead to empty batches during training!"
             )
 
     def _get_mlm_config(self) -> dict[str, Any]:
@@ -248,9 +274,9 @@ class AlertBERTAggregation(DensityClusteringAggregation):
         super().__init__(name=name, config=config)
         self.config: AlertBERTAggregationConfig  # ty: ignore[invalid-mutable-override]
         self.description = "Alert aggregation by the AlertBERT method."
+        self.model_ready = False
+        self.collected_data: list[DetectorSchema] = []
         self._set_up_mlm()
-        if self.config.train_model:
-            self.collected_data: list[DetectorSchema] = []
         self.timestamp_extraction_fn: Callable[[DetectorSchema], float] = lambda alert: (
             float(alert["logTimestamps"][-1])
         )
@@ -259,11 +285,11 @@ class AlertBERTAggregation(DensityClusteringAggregation):
     def aggregate_alerts(
         self, input_: list[DetectorSchema] | DetectorSchema, output_: AggregateSchema
     ) -> bool:
-        """Aggregate alerts into groups using the AlertBERT method. If the
-        model is set to be trained, it will first collect enough alerts to
-        train the model, and then proceed with the aggregation. If the model is
-        already trained, it will directly aggregate the alerts using the
+        """Aggregate alerts into groups using the AlertBERT method and the
         specified clustering backend.
+
+        During the training phase there is no model yet, so no alerts
+        are aggregated.
 
         Args:
             input_ (list[DetectorSchema] | DetectorSchema): The alerts to aggregate.
@@ -271,6 +297,9 @@ class AlertBERTAggregation(DensityClusteringAggregation):
 
         Returns:
             bool: True if the alerts were aggregated, False otherwise.
+        Raises:
+            ValueError: If the alerts are not in order of their timestamps.
+            RuntimeError: If there is no trained model outside of the training phase.
         """
         if not isinstance(input_, list):
             input_ = [input_]
@@ -279,31 +308,69 @@ class AlertBERTAggregation(DensityClusteringAggregation):
         else:
             self.last_timestamp = self.timestamp_extraction_fn(input_[-1])
 
-        if self.config.train_model:
-            self.collected_data.extend(input_)
-            if (
-                len(self.collected_data)
-                >= self.config.skip_first
-                + self.config.train_size
-                + self.config.val_size
-            ):
-                logger.info("Data collection complete.")
-                self._train_mlm()
-                del self.collected_data
-                logger.info("Proceeding with alert aggregation ...")
-                self.last_timestamp = 0.0
-                return self.aggregate_alerts(input_, output_)
-            else:
+        if not self.model_ready:
+            if self.fitlogic.last_state is FitLogicState.DO_TRAIN:
                 return False
+            raise RuntimeError(
+                "AlertBERT has no trained model: there was no training phase, or training failed. "
+                "Set data_use_training to train one, or set train_model to False to load one from disk."
+            )
+        if self.config.clustering_backend == "detectmate":
+            return super().aggregate_alerts(input_, output_)
+        elif self.config.clustering_backend == "scipy":
+            return self._aggregate_alerts(input_, output_)
         else:
-            if self.config.clustering_backend == "detectmate":
-                return super().aggregate_alerts(input_, output_)
-            elif self.config.clustering_backend == "scipy":
-                return self._aggregate_alerts(input_, output_)
-            else:
-                raise ValueError(
-                    f"Clustering backend '{self.config.clustering_backend}' is not supported."
-                )
+            raise ValueError(
+                f"Clustering backend '{self.config.clustering_backend}' is not supported."
+            )
+
+    @override
+    def train(  # type: ignore[override]
+        self, input_: list[DetectorSchema] | DetectorSchema
+    ) -> None:
+        """Collect alerts for training the MaskedLanguageModel.
+
+        Args:
+            input_ (list[DetectorSchema] | DetectorSchema): The alerts to collect.
+        """
+        if self.config.train_model:
+            self.collected_data.extend(input_ if isinstance(input_, list) else [input_])
+
+    @override
+    def post_train(self) -> None:
+        """Train a new MaskedLanguageModel on the collected alerts.
+
+        An existing model is kept if no alerts were collected since its
+        training.
+        """
+        if not self.config.train_model or (self.model_ready and not self.collected_data):
+            return
+        train_data, val_data = self._split_collected_data()
+        logger.info("Training AlertBERT model ...")
+        self.mlm = MaskedLanguageModel(self.config)  # fit() changes the model's config
+        self.mlm.fit(train_data, val_data)
+        logger.info("AlertBERT model training complete.")
+        self.collected_data = []
+        self._set_up_alertbert()
+
+    def _split_collected_data(self) -> tuple[AlertDataset, AlertDataset]:
+        """Split the collected alerts into training and validation data.
+
+        Returns:
+            tuple[AlertDataset, AlertDataset]: The training and the validation dataset.
+        Raises:
+            ValueError: If no alerts are left for training.
+        """
+        val_start = len(self.collected_data) - self.config.val_size
+        if val_start <= self.config.skip_first:
+            raise ValueError(
+                f"Collected {len(self.collected_data)} alerts, but skip_first ({self.config.skip_first}) "
+                f"and val_size ({self.config.val_size}) leave none for training."
+            )
+        return (
+            AlertDataset(self.collected_data[self.config.skip_first:val_start]),
+            AlertDataset(self.collected_data[val_start:]),
+        )
 
     def _aggregate_alerts(
         self, input_: list[DetectorSchema], output_: AggregateSchema
@@ -396,8 +463,11 @@ class AlertBERTAggregation(DensityClusteringAggregation):
         if not self.config.train_model:
             logger.info("Loading AlertBERT model from disk.")
             self._set_up_alertbert()
-        else:
-            logger.debug("AlertBERT model will be trained ...")
+        elif self.config.data_use_training is None:
+            logger.warning(
+                "AlertBERT has no training phase and no model to load. Set data_use_training to train "
+                "a model, or set train_model to False to load one from disk."
+            )
 
     def _set_up_alertbert(self) -> None:
         """Set up the AlertBERT model."""
@@ -405,42 +475,5 @@ class AlertBERTAggregation(DensityClusteringAggregation):
             model=self.mlm,
             config=self.config,
         )
+        self.model_ready = True
         logger.info("AlertBERT model setup complete.")
-
-    def _train_mlm(
-        self,
-        use_gathered_alerts: bool = True,
-        train_data: AlertDataset | None = None,
-        val_data: AlertDataset | None = None,
-    ) -> None:
-        """Train the MaskedLanguageModel.
-
-        Args:
-            use_gathered_alerts (bool): Whether to use the gathered alerts for training. Defaults to True.
-            train_data (AlertDataset | None): The training dataset. Required if use_gathered_alerts is False.
-            val_data (AlertDataset | None): The validation dataset. Required if use_gathered_alerts is False.
-        Raises:
-            ValueError: If use_gathered_alerts is False and train_data or val_data is None.
-        """
-        if use_gathered_alerts:
-            train_plus_val_size = self.config.train_size + self.config.val_size
-            train_split = self.config.train_size / train_plus_val_size
-            val_split = self.config.val_size / train_plus_val_size
-            train_data, val_data, _ = split_alert_dataset(
-                AlertDataset(
-                    self.collected_data[self.config.skip_first:],
-                ),
-                train_val_test_split=(train_split, val_split, 0.0),
-            )
-        else:
-            if train_data is None or val_data is None:
-                raise ValueError(
-                    "train_data and val_data must be provided if use_gathered_alerts is False."
-                )
-        logger.info("Training AlertBERT model ...")
-        self.mlm.fit(train_data, val_data)
-        self.config.train_model = False
-        logger.info("AlertBERT model training complete.")
-        self._set_up_alertbert()
-        if self.config.train_model:
-            raise ValueError("The model should not be trained after training!")

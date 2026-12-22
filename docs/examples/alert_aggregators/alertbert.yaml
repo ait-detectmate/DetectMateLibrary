@@ -4,7 +4,7 @@ alert_aggregators:
         model_id: alertbert-example,
         delta: 3.0
         theta: 9.0
-        train_size: 50000
+        data_use_training: 60  # batches of 1000 alerts: 50000 for training, 10000 for validation
         val_size: 10000
         features:
             - "description"

@@ -1,12 +1,16 @@
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
+from pydantic import ValidationError
 
+from detectmatelibrary.alert_aggregation import alertbert
 from detectmatelibrary.alert_aggregation.alertbert import (
     AlertBERTAggregation,
     AlertBERTAggregationConfig,
 )
+from detectmatelibrary.bases.base_alert_aggregation import DensityClusteringAggregation
 from detectmatelibrary.schemas import AggregateSchema, DetectorSchema
 
 
@@ -54,7 +58,8 @@ def make_config(path: Path, train_model: bool) -> AlertBERTAggregationConfig:
         delta=3.0,
         theta=9.0,
         clustering_backend="scipy",
-        train_size=10_000,
+        buffer_size=1_000,
+        data_use_training=11,
         val_size=1_000,
         min_freq=10,
         features=("description", "alertDetails:severity", "alertDetails:hostname"),
@@ -74,15 +79,19 @@ def test_alertbert_aggregation_training_saving_loading_and_inference(
 ) -> None:
     alerts = make_alerts(15_000)
     training_alerts = alerts[:11_000]
-    first_inference = alerts[11_000:13_000]
-    second_inference = alerts[13_000:-100]
+    first_inference = alerts[11_000:12_000]
+    second_inference = alerts[12_000:-100]
     third_inference = alerts[-100:]
 
     aggregator = AlertBERTAggregation(config=make_config(tmp_path, train_model=True))
-    training_output = AggregateSchema()
-    assert aggregator.aggregate_alerts(training_alerts, training_output)
-    assert aggregator.config.train_model is False
-    assert training_output["alertDetails"]
+    assert feed(aggregator, training_alerts) == []
+    assert aggregator.model_ready is False
+
+    outputs = [aggregator.process(alert) for alert in first_inference]
+    first_output = outputs[-1]
+    assert aggregator.model_ready is True
+    assert first_output is not None
+    assert outputs[:-1] == [None] * (len(first_inference) - 1)
 
     model_path = tmp_path / "alertbert-integration"
     assert (model_path / "model.pt").exists()
@@ -90,8 +99,6 @@ def test_alertbert_aggregation_training_saving_loading_and_inference(
     assert (model_path / "vocab_description.json").exists()
     assert (model_path / "vocab_alertDetails:severity.json").exists()
 
-    first_output = AggregateSchema()
-    assert aggregator.aggregate_alerts(first_inference, first_output)
     assert len(first_output["alertDetails"]) >= len(first_inference)
     assert {alert["alertID"] for alert in first_inference}.issubset(
         first_output["alertDetails"]
@@ -135,15 +142,6 @@ def test_alertbert_config_excludes_aggregation_fields(tmp_path: Path) -> None:
     assert "layers" not in model_config
 
 
-def test_alertbert_training_requires_explicit_datasets(
-    tmp_path: Path,
-) -> None:
-    aggregator = AlertBERTAggregation(config=make_config(tmp_path, train_model=True))
-
-    with pytest.raises(ValueError, match="train_data and val_data"):
-        aggregator._train_mlm(use_gathered_alerts=False)
-
-
 def test_alertbert_discards_alerts_outside_delta(tmp_path: Path) -> None:
     aggregator = AlertBERTAggregation(config=make_config(tmp_path, train_model=True))
     alerts = make_alerts(3)
@@ -153,3 +151,176 @@ def test_alertbert_discards_alerts_outside_delta(tmp_path: Path) -> None:
     aggregator.config.delta = 1.0
 
     assert aggregator.discard_alert_fn(alerts) == [True, True, False]
+
+
+def make_small_config(**overrides: Any) -> AlertBERTAggregationConfig:
+    return AlertBERTAggregationConfig(
+        **{"buffer_size": 100, "val_size": 100, "save_model": False, **overrides}
+    )
+
+
+def feed(aggregator: AlertBERTAggregation, alerts: list[DetectorSchema]) -> list[int]:
+    """Process the alerts and return after how many of them an output came."""
+    return [i for i, alert in enumerate(alerts, 1) if aggregator.process(alert) is not None]
+
+
+@pytest.fixture
+def fits(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[str], list[str]]]:
+    """Replace the neural models and record the alert IDs given to fit()."""
+    calls: list[tuple[list[str], list[str]]] = []
+
+    class FakeLanguageModel:
+        def __init__(self, config: AlertBERTAggregationConfig) -> None:
+            pass
+
+        def fit(self, train_data: Any, val_data: Any) -> None:
+            calls.append((train_data.data["alertID"], val_data.data["alertID"]))
+
+    monkeypatch.setattr(alertbert, "MaskedLanguageModel", FakeLanguageModel)
+    monkeypatch.setattr(alertbert, "AlertBERT", lambda model, config: None)
+    monkeypatch.setattr(AlertBERTAggregation, "metric", DensityClusteringAggregation.metric)
+    return calls
+
+
+def test_config_rejects_train_size() -> None:
+    with pytest.raises(ValidationError, match="train_size"):
+        AlertBERTAggregationConfig(train_size=5)
+
+
+def test_config_rejects_training_phase_without_training_alerts() -> None:
+    with pytest.raises(ValueError, match="data_use_training"):
+        make_small_config(data_use_training=1)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({}, None),
+        ({"data_use_training": 5}, 500),
+        ({"data_use_training": 5, "data_use_configure": 2}, 700),
+        (
+            {
+                "data_use_training": 5,
+                "data_use_configure": 2,
+                "use_config_data_as_training": False,
+            },
+            500,
+        ),
+    ],
+)
+def test_collected_alerts_counts_batches(
+    overrides: dict[str, Any], expected: int | None
+) -> None:
+    assert make_small_config(**overrides)._collected_alerts() == expected
+
+
+def test_training_phase_fits_once_and_emits_nothing(
+    fits: list[tuple[list[str], list[str]]],
+) -> None:
+    aggregator = AlertBERTAggregation(config=make_small_config(data_use_training=5))
+
+    assert feed(aggregator, make_alerts(1000)) == [600, 700, 800, 900, 1000]
+    assert fits == [
+        ([f"alert-{i}" for i in range(400)], [f"alert-{i}" for i in range(400, 500)])
+    ]
+    assert aggregator.collected_data == []
+
+
+def test_skip_first_drops_leading_alerts(fits: list[tuple[list[str], list[str]]]) -> None:
+    aggregator = AlertBERTAggregation(
+        config=make_small_config(data_use_training=5, skip_first=50)
+    )
+
+    feed(aggregator, make_alerts(600))
+
+    assert fits[0][0] == [f"alert-{i}" for i in range(50, 400)]
+
+
+def test_configure_batches_are_used_for_training(
+    fits: list[tuple[list[str], list[str]]],
+) -> None:
+    aggregator = AlertBERTAggregation(
+        config=make_small_config(data_use_configure=2, data_use_training=3)
+    )
+
+    assert feed(aggregator, make_alerts(600)) == [600]
+    assert [(len(train), len(val)) for train, val in fits] == [(400, 100)]
+
+
+def test_stop_training_triggers_fit(fits: list[tuple[list[str], list[str]]]) -> None:
+    aggregator = AlertBERTAggregation(config=make_small_config())
+    alerts = make_alerts(600)
+
+    aggregator.update_state("keep_training")
+    assert feed(aggregator, alerts[:500]) == []
+    aggregator.update_state("stop_training")
+    assert feed(aggregator, alerts[500:]) == [100]
+    assert [(len(train), len(val)) for train, val in fits] == [(400, 100)]
+
+
+def test_stop_training_without_new_alerts_keeps_the_model(
+    fits: list[tuple[list[str], list[str]]],
+) -> None:
+    aggregator = AlertBERTAggregation(config=make_small_config(data_use_training=5))
+    alerts = make_alerts(700)
+    feed(aggregator, alerts[:600])
+
+    aggregator.update_state("stop_training")
+
+    assert feed(aggregator, alerts[600:]) == [100]
+    assert len(fits) == 1
+
+
+def test_model_can_be_trained_again() -> None:
+    aggregator = AlertBERTAggregation(
+        config=make_small_config(
+            data_use_training=5,
+            n_heads=2,
+            dim_per_head=4,
+            context_size=16,
+            batch_size=2,
+            updates=(60, 90),
+            warm_up_steps=2,
+        )
+    )
+    alerts = make_alerts(1200)
+    feed(aggregator, alerts[:600])
+    first_model = aggregator.alertbert
+
+    aggregator.update_state("keep_training")
+    assert feed(aggregator, alerts[600:1100]) == [100, 200, 300, 400, 500]
+    aggregator.update_state("stop_training")
+
+    assert feed(aggregator, alerts[1100:]) == [100]
+    assert aggregator.alertbert is not first_model
+
+
+def test_stop_training_too_early_raises(fits: list[tuple[list[str], list[str]]]) -> None:
+    aggregator = AlertBERTAggregation(config=make_small_config())
+    alerts = make_alerts(200)
+
+    aggregator.update_state("keep_training")
+    feed(aggregator, alerts[:100])
+    aggregator.update_state("stop_training")
+    with pytest.raises(ValueError, match="Collected 100 alerts"):
+        feed(aggregator, alerts[100:])
+
+
+def test_loaded_model_ignores_training_phase(
+    fits: list[tuple[list[str], list[str]]],
+) -> None:
+    aggregator = AlertBERTAggregation(
+        config=make_small_config(train_model=False, data_use_training=5)
+    )
+
+    assert len(feed(aggregator, make_alerts(1000))) == 10
+    assert fits == []
+
+
+def test_aggregating_without_model_raises(
+    fits: list[tuple[list[str], list[str]]],
+) -> None:
+    aggregator = AlertBERTAggregation(config=make_small_config())
+
+    with pytest.raises(RuntimeError, match="data_use_training"):
+        feed(aggregator, make_alerts(100))
