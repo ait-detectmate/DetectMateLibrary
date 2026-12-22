@@ -38,9 +38,9 @@ DEFAULT_DTIME_DISCARD = 180.0
 MIN_OBSERVATIONS = 10
 # An event that follows another in at least this share of the cases belongs to it.
 FOLLOW_SHARE = 0.9
-# A follower that would come within the delay this often anyway, at its own rate, does not count;
-# fixed rather than 1 - p0, which is 0 for p0 1.0 and would drop every follower.
-CHANCE_SHARE = 1 - FOLLOW_SHARE
+# A follower that would come within the delay this often anyway, at its own rate, does not count:
+# 0.2 allows delays up to about a fifth of the average time between two of them.
+CHANCE_SHARE = 0.2
 # The picked max_dtime holds this share of the delays of the events that belong together.
 FOLLOW_QUANTILE = 0.999
 # A hypothesis is made half-way through the training on average, so it has this share left to become a rule.
@@ -795,15 +795,18 @@ class EventTiming:
         self._first, self._latest = min(self._first, time), time
 
 
-def _belong_together(
+def _delays_that_belong(
     timing: EventTiming, pair: Tuple[Event, Event], delays: List[int], min_count: float
-) -> bool:
-    """The trigger comes often enough for a rule, and the implied event follows
-    it often enough and not by chance."""
+) -> List[int]:
+    """The delays too short to be chance, if the trigger comes often enough for
+    a rule and they cover FOLLOW_SHARE of its cases; otherwise none."""
     trigger, implied = pair
-    frequent = timing.counts[trigger] >= min_count
-    often = len(delays) >= FOLLOW_SHARE * timing.counts[trigger]
-    return frequent and often and not timing.comes_by_chance(implied, max(delays))
+    count = timing.counts[trigger]
+    if count < min_count:
+        return []
+
+    short = [delay for delay in delays if not timing.comes_by_chance(implied, delay)]
+    return short if len(short) >= FOLLOW_SHARE * count else []
 
 
 def pick_window(timing: EventTiming, min_count: float) -> Optional[float]:
@@ -811,13 +814,12 @@ def pick_window(timing: EventTiming, min_count: float) -> Optional[float]:
     belong together, at least 1."""
     delays: List[int] = []
     for pair, found in timing.follow_ups.items():
-        if _belong_together(timing, pair, found, min_count):
-            delays += found
+        delays += _delays_that_belong(timing, pair, found, min_count)
     if not delays:
         return None
 
     delays.sort()
-    index = int(FOLLOW_QUANTILE * (len(delays) - 1))
+    index = math.ceil(FOLLOW_QUANTILE * (len(delays) - 1))
     return float(max(1, delays[index]))
 
 
@@ -887,7 +889,8 @@ class ConfigurePhase:
         if kept:
             logger.warning(
                 f"[{self.name}] auto_config {self._why_kept(kept)}; "
-                f"keeping the defaults of {', '.join(kept)}."
+                f"keeping the defaults of {', '.join(kept)}. "
+                "Without rules the detector will produce no alerts."
             )
 
         if picked.get("max_observations") == MIN_OBSERVATIONS:
@@ -904,7 +907,7 @@ class ConfigurePhase:
         if self._timing.counts and not training_scale(self.config, self._timing.logs):
             return "has no training logs to pick the settings for"
         if kept == ["max_dtime"]:
-            return "found no events that follow each other often enough"
+            return "found no events that follow each other often enough and soon enough"
         return "found no event in the configure logs that comes often enough for a rule"
 
 

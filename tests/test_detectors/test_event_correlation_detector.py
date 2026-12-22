@@ -359,6 +359,24 @@ class TestSettingsPicking:
         timing = _timing(sorted(lines + noise, key=lambda line: line[1]))
         assert pick_window(timing, min_count=10) == 7
 
+    def test_a_pair_that_takes_a_while_is_picked(self):
+        lines, _ = _pairs(40, period=60, delay=7)
+        assert pick_window(_timing(lines), min_count=10) == 7
+
+    def test_one_late_partner_does_not_change_the_window(self):
+        for late in range(0, 80, 2):
+            lines, _ = _pairs(40, period=120, delay=7)
+            lines[late + 1] = (2, lines[late][1] + 30)
+            assert pick_window(_timing(lines), min_count=10) == 7
+
+    def test_window_holds_the_longest_delay_of_a_few(self):
+        """Event 2 also comes alone, so only the delays after event 1 count."""
+        lines, _ = _slow_pairs()
+        lines[-1] = (2, lines[-1][1] + 1)
+        alone = [(2, EPOCH + 600 * number + 300) for number in range(10)]
+        timing = _timing(sorted(lines + alone, key=lambda line: line[1]))
+        assert pick_window(timing, min_count=10) == 8
+
     def test_window_without_pairs_is_none(self):
         lines, _ = _ring(1, 20, 10)
         assert pick_window(_timing(lines), min_count=10) is None
@@ -562,6 +580,17 @@ class TestEventCorrelationDetectorAutoConfig:
         _run(detector, lines + [(1, time)])
         assert _rules(detector) == {("forward", 1, 2, 20), ("back", 2, 1, 20)}
 
+    def test_one_late_partner_causes_no_false_alerts(self):
+        """Event 2 comes 1 second after event 1, but once 25 seconds: with a
+        window that wide, event 1 would also have to follow event 2."""
+        before, time = _pairs(5)
+        late = [(1, time), (2, time + 25)]
+        after, time = _pairs(34, start=time + 30)
+        quiet, _ = _pairs(5, start=time + 60, period=60)
+        detector = _auto_detector(p0=1.0)
+        assert _run(detector, before + late + after + quiet) == {}
+        assert {rule[:3] for rule in _rules(detector)} == {("forward", 1, 2), ("back", 2, 1)}
+
     def test_values_you_set_are_kept(self):
         detector = _auto_detector(max_dtime=3, max_observations=10)
         lines, time = _slow_pairs()
@@ -598,6 +627,7 @@ class TestEventCorrelationDetectorAutoConfig:
             _run(detector, lines + [(1, time)])
         assert detector.config.max_dtime is None
         assert sum("follow each other often enough" in message for message in caplog.messages) == 1
+        assert sum("the detector will produce no alerts" in message for message in caplog.messages) == 1
 
     def test_configure_phase_without_frequent_events_keeps_the_defaults(self, caplog):
         detector = _auto_detector()
