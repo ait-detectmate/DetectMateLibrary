@@ -941,6 +941,11 @@ def _report(output_: DetectorSchema, name: str, broken: List[Tuple[Rule, str]]) 
     output_["alertDetails"].update(_alert_details(broken))
 
 
+def _picks_max_dtime(config: EventCorrelationDetectorConfig) -> bool:
+    """The configure phase still picks max_dtime, so it has to stay None."""
+    return config.auto_config and config.max_dtime is None
+
+
 class EventCorrelationDetector(TrackerDetector):
     """Detects events that stop following or preceding each other."""
 
@@ -966,7 +971,9 @@ class EventCorrelationDetector(TrackerDetector):
         longer = _longer_window(stored, self._manager.max_dtime)
         if longer is not None:
             logger.warning(f"[{self.name}] restored rules were learned with max_dtime {longer}; using it.")
-            self.config.max_dtime = self._manager.max_dtime = longer
+            self._manager.max_dtime = longer
+            if not _picks_max_dtime(self.config):
+                self.config.max_dtime = longer
         self._manager.load(stored)
 
     def configure(self, input_: ParserSchema) -> None:  # type: ignore

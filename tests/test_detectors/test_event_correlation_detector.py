@@ -704,6 +704,29 @@ class TestEventCorrelationDetectorState:
         assert sum("learned with max_dtime 7.0" in message for message in caplog.messages) == 1
         assert _run(restored, [(1, time), (2, time + 7)]) == {}
 
+    def test_restored_window_does_not_replace_the_measured_one(self):
+        """Rules saved with 7 seconds; the pairs of the new logs take 20."""
+        saved, restored = _auto_detector(), _auto_detector()
+        lines, time = _slow_pairs()
+        _run(saved, lines + [(1, time)])
+        restored.import_state(saved.export_state())
+        lines, time = _pairs(40, period=600, delay=20)
+        _run(restored, lines + [(1, time)])
+        assert restored.config.max_dtime == 20
+
+    def test_restored_window_does_not_replace_the_one_measured_on_request(self):
+        """The same, but update_state starts and ends the configure phase."""
+        saved, restored = _auto_detector(), _detector(auto_config=True)
+        lines, time = _slow_pairs()
+        _run(saved, lines + [(1, time)])
+        restored.import_state(saved.export_state())
+        restored.update_state("keep_configuring")
+        lines, time = _pairs(40, period=600, delay=20)
+        _run(restored, lines)
+        restored.update_state("stop_configuring")
+        _run(restored, [(1, time)])
+        assert restored.config.max_dtime == 20
+
 
 class TestEventCorrelationDetectorFederation:
     """Each detector learns one pair; after federation both report a break of
