@@ -41,7 +41,7 @@ class TimeFormatHandler:
         """Parse time string with given format and return unix timestamp."""
         try:
             # handle syslog-like formats that lack a year by prepending the current year
-            if fmt == "%b %d %H:%M:%S" and re.match(r"^[A-Za-z]{3} \d{1,2} ", time_str):
+            if fmt == "%b %d %H:%M:%S":
                 year = datetime.now().year
                 dt = datetime.strptime(f"{year} {time_str}", f"%Y {fmt}")
             else:
