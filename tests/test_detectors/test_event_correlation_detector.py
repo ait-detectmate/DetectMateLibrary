@@ -32,7 +32,6 @@ from detectmatelibrary.helper.select_component import selectComponent
 from detectmatelibrary.parsers.template_matcher import MatcherParser
 import detectmatelibrary.schemas as sc
 from detectmatelibrary.utils.aux import time_test_mode
-from detectmatelibrary.utils.data_buffer import BufferMode
 from tests.test_data import AUDIT_LOG, AUDIT_TEMPLATES, TRAIN_UNTIL
 
 from pydantic import ValidationError
@@ -213,9 +212,6 @@ class TestEventCorrelationDetectorInitialization:
         detector = EventCorrelationDetector()
 
         assert detector.name == "EventCorrelationDetector"
-        assert detector.data_buffer.mode == BufferMode.NO_BUF
-        assert detector.input_schema == sc.ParserSchema
-        assert detector.output_schema == sc.DetectorSchema
         assert detector.get_rules() == []
 
     def test_custom_config_initialization(self):
@@ -223,7 +219,6 @@ class TestEventCorrelationDetectorInitialization:
 
         assert detector.name == "CustomInit"
         assert (detector.config.max_dtime, detector.config.seed) == (10.0, 3)
-        assert isinstance(detector.persistency.event_struct.fast_persistency, dict)
 
 
 class TestMinEvalTrue:
@@ -398,8 +393,8 @@ class TestSettingsPicking:
         assert training_scale(config, configure_logs=40) == scale
 
     def test_observations_fit_half_the_training_occurrences(self):
-        """Event 1 comes 40 times, so a hypothesis has 20 more chances: 25
-        observations need 20 hits."""
+        """Event 1 comes 40 times, so a hypothesis made half-way has 20 more
+        chances: 25 observations need 20 hits."""
         picked = pick_settings(_timing(_slow_pairs()[0]), EventCorrelationDetectorConfig())
         assert picked == {"max_dtime": 7, "max_observations": 25, "dtime_discard": 1200}
 

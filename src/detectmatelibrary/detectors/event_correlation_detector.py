@@ -43,7 +43,7 @@ FOLLOW_SHARE = 0.9
 CHANCE_SHARE = 0.2
 # The picked max_dtime holds this share of the delays of the events that belong together.
 FOLLOW_QUANTILE = 0.999
-# A hypothesis is made half-way through the training on average, so it has this share left to become a rule.
+# A hypothesis made half-way through the training still has this share left to become a rule.
 TRAINING_SHARE = 0.5
 # The picked dtime_discard is this many times the longest pause of a frequent event.
 DISCARD_PAUSES = 2.0
@@ -64,7 +64,7 @@ def min_eval_true(max_observations: int, p0: float, alpha: float) -> int:
     """Fewest hits out of max_observations that pass the binomial test.
 
     A pair that holds with probability p0 gets at least this many hits
-    with probability above 1 - alpha.
+    with probability above 1 - alpha, for alpha above 0.
     """
     total = 0.0
     for misses in range(max_observations + 1):
@@ -242,8 +242,8 @@ class Hypothesis(Pair):
     def to_rule(self, p0: float, alpha: float) -> Rule:
         """The rule made from this hypothesis.
 
-        It allows at least the misses of the binomial test, more if
-        training missed more often.
+        It allows the misses of the binomial test with p0, or with the
+        hit rate of the training if that is lower.
         """
         hit_rate = min(self.hits / self.observations, p0)
         threshold = min_eval_true(self.max_observations, hit_rate, alpha)
@@ -349,7 +349,7 @@ class Rules:
     def load(self, stored: StoredRules) -> None:
         """Replace the rules with the stored ones, with empty windows.
 
-        A pair saved twice keeps its more tolerant rule.
+        A pair saved twice keeps the rule that allows more misses.
         """
         self.forward_rules = Pairs(True)
         self.backward_rules = Pairs(False)
@@ -567,7 +567,7 @@ class HypothesisGenerator:
                 self._hypotheses.add(forward, trigger, implied, time)
 
     def remember(self, event: Event, time: int, max_dtime: float) -> None:
-        """Keep the log as a candidate for the logs of the next max_dtime."""
+        """Keep the log until one comes more than max_dtime later."""
         while self._oldest_is_outdated(time - max_dtime):
             self._candidates.popleft()
 
@@ -775,7 +775,7 @@ class EventTiming:
         """The event comes within delay seconds by chance, at its rate.
 
         By chance means in at least CHANCE_SHARE of the cases, with
-        chance = 1 - exp(-rate * delay).
+        chance = 1 - exp(-rate * delay) and a delay of at least 1 second.
         """
         rate = self.counts[event] / max(1.0, self._latest - self._first)
         chance = 1 - math.exp(-rate * max(1, delay))
@@ -992,8 +992,7 @@ class EventCorrelationDetector(TrackerDetector):
             return
         self._learned_from = input_
         for rule in self._manager.learn(*parsed):
-            key = _rule_key(rule, self._manager.max_dtime)
-            self.persistency.ingest_event(event_id=key, event_template="")
+            self._ingest(input_, {}, _rule_key(rule, self._manager.max_dtime))
 
     def detect(self, input_: ParserSchema, output_: DetectorSchema) -> bool:  # type: ignore
         parsed = self._reader.read(input_)

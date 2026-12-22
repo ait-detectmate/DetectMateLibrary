@@ -183,10 +183,12 @@ def test_event_sequence_detector_keeps_auto_config_params():
 def test_event_correlation_detector_keeps_auto_config_params():
     """The correlation detector writes max_dtime, max_observations and
     dtime_discard, not a fresh config."""
+    events = EventsConfig._init({1: {"login": {}}, 2: {"session": {}}})
     detector = EventCorrelationDetector(
         name="EventCorrelationDetector",
         config=EventCorrelationDetectorConfig(
             parser="MyParser",
+            events=events,
             p0=0.95,
             auto_config_params=CorrelationAutoConfigParams(max_dtime_limit=30),
         ),
@@ -200,6 +202,6 @@ def test_event_correlation_detector_keeps_auto_config_params():
 
     config = detector.config
     assert config.auto_config_params.max_dtime_limit == 30
-    assert (config.p0, config.parser) == (0.95, "MyParser")
+    assert (config.p0, config.parser, config.events) == (0.95, "MyParser", events)
     assert None not in (config.max_dtime, config.max_observations, config.dtime_discard)
     assert config.auto_config is False
