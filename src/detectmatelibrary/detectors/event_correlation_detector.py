@@ -705,10 +705,9 @@ class FollowUps:
 
     def add(self, event: Event, time: int) -> None:
         self._forget_before(time - self.limit)
-        previous = self._recent.pop(event, -math.inf)
-
+        self._add_backward(event, time)
+        self._recent.pop(event, None)
         self._add_forward(event, time)
-        self._add_backward(event, time, previous)
 
         self._recent[event] = time
         self._followed[event] = set()
@@ -724,11 +723,12 @@ class FollowUps:
                 self._followed[trigger].add(event)
                 self.forward[(trigger, event)].append(time - seen)
 
-    def _add_backward(self, event: Event, time: int, previous: float) -> None:
+    def _add_backward(self, event: Event, time: int) -> None:
         """The events since the event came last precede it."""
-        for implied, seen in self._recent.items():
-            if seen > previous:
-                self.backward[(event, implied)].append(time - seen)
+        for implied, seen in reversed(self._recent.items()):
+            if implied == event:
+                break
+            self.backward[(event, implied)].append(time - seen)
 
     def _forget_before(self, oldest: float) -> None:
         while self._earliest_is_before(oldest):

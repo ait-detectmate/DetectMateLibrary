@@ -310,6 +310,10 @@ class TestFollowUps:
         follow_ups = _follow_ups([(1, 0), (1, 2), (2, 3), (2, 6)])
         assert follow_ups.backward[((2,), (1,))] == [1]
 
+    def test_events_in_the_same_second_count_in_their_order(self):
+        follow_ups = _follow_ups([(1, 0), (2, 0), (2, 5), (1, 5), (2, 9)])
+        assert follow_ups.backward[((2,), (1,))] == [0, 4]
+
     def test_partners_beyond_the_limit_are_not_counted(self):
         follow_ups = _follow_ups([(1, 0), (2, 61)])
         assert not follow_ups.forward and not follow_ups.backward
