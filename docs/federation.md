@@ -15,7 +15,10 @@ def aggregate_strategy(self, components: set["FedOperations"]) -> None:
 
 `CoreComponent.from_binary()` creates a component with the caller's configuration
 and calls its `load_binary()` method. Call `load_binary()` directly to update an
-existing component.
+existing component. For tracker detectors the created component has no `persist`
+saver, so it never writes to the caller's `persist.path`. Loading keeps the
+receiving detector's params: a remote that applies the central binary keeps its
+own configuration.
 
 `aggregate()` calls `aggregate_strategy()` with the caller and its federation
 group, then returns the result of the caller's `to_binary()`. The aggregation

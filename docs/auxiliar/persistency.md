@@ -163,8 +163,12 @@ taking a manual snapshot), use the standalone functions directly:
 `save` writes the same format as `PersistencySaver`. A call without a path
 returns the state as a ZIP archive in memory. `load` accepts either a path
 string or the bytes returned by `save`. It restores the event trackers and
-their saved settings, keeps runtime options such as the variable converter,
-and replaces the existing state in `ep` after the snapshot loads. A missing
+replaces the existing state in `ep` after the snapshot loads. The tracker
+options of `ep` (`event_data_kwargs`, such as the detector params,
+classification and variable converter) win over the saved ones, for the
+restored trackers and for those created later. Saved options only fill in the
+ones `ep` does not set. A detector therefore keeps its own params when it loads
+another detector's state with `import_state()` or `load_binary()`. A missing
 snapshot or invalid ZIP archive raises `PersistencyLoadError`.
 
 Both functions are **not thread-safe** when called concurrently with a running

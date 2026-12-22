@@ -439,3 +439,15 @@ class EventStabilityTracker(EventTracker):
         """Get a list of variable names that are classified as the given
         type."""
         return self.multi_tracker.get_features_by_classification(classification_type)
+
+    @staticmethod
+    def _with_store_options(tracker_state: Dict[str, Any], options: Dict[str, Any]) -> Dict[str, Any]:
+        """Restored trackers use the store's detector params and
+        classification, as the trackers it creates later do."""
+        overrides = {
+            name: options[name] for name in ("add_value_fn", "detector_config")
+            if options.get(name) is not None
+        }
+        if options.get("classification") is not None:
+            overrides["classification"] = _as_methods(options["classification"]).model_dump()
+        return {**tracker_state, **overrides}

@@ -101,6 +101,24 @@ class TestBigramFrequencyDetectorInitialization:
 
 
 class TestBigramFrequencyDetectorFederation:
+    def test_load_binary_keeps_the_receivers_params(self):
+        def detector(prob_thresh: float) -> BigramFrequencyDetector:
+            cfg = BigramFrequencyDetectorConfig.from_dict(config, method_id="MultipleDetector")
+            cfg.prob_thresh = prob_thresh
+            return BigramFrequencyDetector(name="MultipleDetector", config=cfg)
+
+        sender, receiver = detector(0.1), detector(0.9)
+        sender.train(sc.ParserSchema({"eventID": 1, "variables": ["0", "abc"]}))
+        receiver.load_binary(sender.to_binary())
+        receiver.train(sc.ParserSchema({
+            "eventID": 1, "variables": ["0", "xyz"], "headerVariables": {"level": "INFO"}
+        }))
+
+        trackers = receiver.persistency.get_event_data(1)
+        for name in ("test", "level"):  # loaded from the sender, created after the load
+            params = trackers[name].detector_config["detectors"]["BigramFrequencyDetector"]["params"]
+            assert params["prob_thresh"] == 0.9
+
     def test_aggregate_counts_a_shared_value_once(self):
         target = BigramFrequencyDetector(name="CustomInit", config=config)
         source = BigramFrequencyDetector(name="CustomInit", config=config)
