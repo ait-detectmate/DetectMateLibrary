@@ -16,6 +16,7 @@ from detectmatelibrary.detectors.ecvc_detector import ECVCDetectorConfig
 from detectmatelibrary.detectors.event_correlation_detector import EventCorrelationDetectorConfig
 from detectmatelibrary.detectors.event_sequence_detector import EventSequenceDetectorConfig
 from detectmatelibrary.detectors.logbert_detector import LogBertDetectorConfig
+from detectmatelibrary.detectors.missing_value_detector import MissingValueDetectorConfig
 from detectmatelibrary.detectors.new_event_detector import NewEventDetectorConfig
 from detectmatelibrary.detectors.new_value_combo_detector import NewValueComboDetectorConfig
 from detectmatelibrary.detectors.new_value_detector import NewValueDetectorConfig
@@ -47,7 +48,7 @@ config_test = load_test_config()
 DOCUMENTED_CONFIGS = [
     BigramFrequencyDetectorConfig(), CharsetDetectorConfig(), DeeplogDetectorConfig(),
     ECVCDetectorConfig(), EventCorrelationDetectorConfig(), EventSequenceDetectorConfig(),
-    LogBertDetectorConfig(),
+    LogBertDetectorConfig(), MissingValueDetectorConfig(),
     NewEventDetectorConfig(), NewValueComboDetectorConfig(), NewValueDetectorConfig(),
     RandomDetectorConfig(), RuleDetectorConfig(), SCVSDetectorConfig(), ValueRangeDetectorConfig(),
     AutoParserConfig(), DrainConfig(), JsonParserConfig(), LogBatcherParserConfig(),

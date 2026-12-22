@@ -11,6 +11,7 @@ from .event_sequence_detector import EventSequenceDetector, EventSequenceDetecto
 from .bigram_frequency_detector import BigramFrequencyDetector, BigramFrequencyDetectorConfig
 from .scvs_detector import SCVSDetector, SCVSDetectorConfig
 from .ecvc_detector import ECVCDetector, ECVCDetectorConfig
+from .missing_value_detector import MissingValueDetector, MissingValueDetectorConfig
 from .event_correlation_detector import EventCorrelationDetector, EventCorrelationDetectorConfig
 
 # The deep learning detectors load JAX/Flax, so they are imported on first
@@ -20,6 +21,11 @@ _LAZY = {
     "DeeplogDetectorConfig": ".deeplog_detector",
     "LogBertDetector": ".logbert_detector",
     "LogBertDetectorConfig": ".logbert_detector",
+}
+# method_type -> lazy component, so selectComponent can find them without importing the rest.
+LAZY_METHOD_TYPES = {
+    "deeplog_detector": "DeeplogDetector",
+    "logbert_detector": "LogBertDetector",
 }
 
 
@@ -54,6 +60,8 @@ __all__ = [
     "SCVSDetectorConfig",
     "ECVCDetector",
     "ECVCDetectorConfig",
+    "MissingValueDetector",
+    "MissingValueDetectorConfig",
     "EventCorrelationDetector",
     "EventCorrelationDetectorConfig",
     "DeeplogDetector",

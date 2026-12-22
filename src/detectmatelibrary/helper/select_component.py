@@ -2,7 +2,10 @@ from detectmatelibrary.common.core import CoreConfig, CoreComponent
 from detectmatelibrary import detectors, parsers, alert_aggregation
 from detectmatelibrary.schemas import BaseSchema
 
-from typing import Optional, Any
+from types import ModuleType
+from typing import Optional, Any, Iterator
+
+ComponentClass = type[CoreComponent[BaseSchema, BaseSchema]]
 
 # --------------------- Auxiliar
 __types = {
@@ -12,25 +15,44 @@ __types = {
 }
 
 
-def _find_component_from_type(
-    method_type: str, component_type: str
-) -> Optional[type[CoreComponent[BaseSchema, BaseSchema]]]:
+def _find_lazy_component(method_type: str, module: ModuleType) -> Optional[ComponentClass]:
+    """Import a lazily exported component (e.g. JAX based) only when it is the
+    one requested."""
+    class_name = module.LAZY_METHOD_TYPES.get(method_type)
+    return None if class_name is None else getattr(module, class_name)
 
-    for obj in dir(module := __types[component_type]):
+
+def _default_instances(module: ModuleType) -> Iterator[tuple[str, Any]]:
+    """Yield a default instance of every eager export.
+
+    Lazy components are skipped: once imported they show up in
+    ``dir()``, but some cannot be built with default arguments.
+    """
+    lazy_components = set(module.LAZY_METHOD_TYPES.values())
+    for attr in (attr for attr in dir(module) if attr not in lazy_components):
         try:
-            if isinstance(conf := getattr(module, obj)(), CoreConfig):  # Look for config
-                if conf.method_type == method_type:
-                    for comp in dir(__types[component_type]):  # Look for Component
-                        try:
-                            if isinstance(comp_ := getattr(module, comp)(), CoreComponent):
-                                if type(comp_.config) == type(conf):  # noqa: E721
-                                    return getattr(module, comp)  # type: ignore
-                        except TypeError:
-                            pass
+            yield attr, getattr(module, attr)()
         except TypeError:
-            pass
+            continue
 
+
+def _find_eager_component(method_type: str, module: ModuleType) -> Optional[ComponentClass]:
+    config = next((
+        obj for _, obj in _default_instances(module)
+        if isinstance(obj, CoreConfig) and obj.method_type == method_type
+    ), None)
+    if config is None:
+        return None
+
+    for attr, obj in _default_instances(module):
+        if isinstance(obj, CoreComponent) and type(obj.config) is type(config):
+            return getattr(module, attr)  # type: ignore[no-any-return]
     return None
+
+
+def _find_component_from_type(method_type: str, component_type: str) -> Optional[ComponentClass]:
+    module = __types[component_type]
+    return _find_lazy_component(method_type, module) or _find_eager_component(method_type, module)
 
 
 # --------------------------------- Main methods

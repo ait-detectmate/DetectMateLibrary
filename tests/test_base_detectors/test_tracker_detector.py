@@ -13,6 +13,7 @@ from detectmatelibrary.detectors import (
     ECVCDetector,
     EventCorrelationDetector,
     EventSequenceDetector,
+    MissingValueDetector,
     NewEventDetector,
     NewValueComboDetector,
     NewValueDetector,
@@ -199,7 +200,8 @@ class TestFederationStorage:
 
 _TRACKER_DETECTORS = [
     BigramFrequencyDetector, CharsetDetector, ECVCDetector, EventCorrelationDetector, EventSequenceDetector,
-    NewEventDetector, NewValueComboDetector, NewValueDetector, SCVSDetector, ValueRangeDetector,
+    MissingValueDetector, NewEventDetector, NewValueComboDetector, NewValueDetector, SCVSDetector,
+    ValueRangeDetector,
 ]
 _NON_TRACKER_CONFIGS = [
     DeeplogDetectorConfig, LogBertDetectorConfig, RuleDetectorConfig, RandomDetectorConfig,
