@@ -1,5 +1,5 @@
 detectors:
-  LoginSessionDetector:
+  EventCorrelationDetector:
     method_type: event_correlation_detector
     auto_config: false          # values set by hand
     params:

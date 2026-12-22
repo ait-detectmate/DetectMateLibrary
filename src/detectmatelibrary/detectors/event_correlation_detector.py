@@ -452,7 +452,7 @@ class EventCorrelationDetectorConfig(TrackerDetectorConfig):
         default=0.9,
         ge=0,
         le=1,
-        description="Share of observations in which a pair must hold to become a rule (binomial test).",
+        description="Share of observations in which a true pair is expected to hold (binomial test).",
     )
     alpha: float = Field(default=0.05, ge=0, le=1, description="Significance level of the binomial test.")
     eval_dtime: float = Field(
@@ -685,7 +685,7 @@ class EventReader:
         self._warned = True
         logger.warning(
             f"[{self.name}] skipped a log without a readable Time. This detector "
-            "measures log time; check that the parser's log_format captures <Time>."
+            "measures log time; check that the parser's log_format captures <Time> with its date."
         )
 
 

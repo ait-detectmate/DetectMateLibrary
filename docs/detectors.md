@@ -347,9 +347,9 @@ blocks:
 
 The configure phase writes its results into the top-level `events` block (and,
 for `EventSequenceDetector`, into `fixed_window_size`; `EventCorrelationDetector`
-writes only the parameters left at `null`) and then sets
-`auto_config` to `False`. It never modifies either input block, so a config can
-be rerun with `auto_config: False` and reproduce the same detector.
+sets `max_dtime`, `max_observations` and `dtime_discard` instead, only where they
+are `null`) and then sets `auto_config` to `False`. It changes nothing else, so a
+config can be rerun with `auto_config: False` and reproduce the same detector.
 
 ### Stability classification (optional)
 

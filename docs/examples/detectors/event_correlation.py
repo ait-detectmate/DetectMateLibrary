@@ -5,7 +5,7 @@ from detectmatelibrary.detectors.event_correlation_detector import EventCorrelat
 
 with open("docs/examples/detectors/event_correlation.yaml") as f:
     config = yaml.safe_load(f)
-detector = EventCorrelationDetector(name="LoginSessionDetector", config=config)
+detector = EventCorrelationDetector(name="EventCorrelationDetector", config=config)
 
 START = 1_700_000_000  # log time in seconds, as the parser's Time header variable carries it
 LOGIN, SESSION = 1, 2  # event IDs of "user <*> logged in" and "session opened for <*>"

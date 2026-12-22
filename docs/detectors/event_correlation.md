@@ -19,25 +19,31 @@ Input and output schemas in the pipeline
 
 ## Description
 
-During training, a log is paired with the recent logs kept as candidates into random hypotheses: "B follows A" (forward) or "B precedes A" (backward), within `max_dtime` seconds. A hypothesis is observed every time A occurs. It becomes a rule once B was there in `min_eval_true` of at most `max_observations` observations, and dropped as soon as that can no longer happen. `min_eval_true` comes from a binomial test with `p0` and `alpha`. The same `seed` and logs give the same rules.
+During training, a log is paired with the recent logs kept as candidates into random hypotheses: "B follows A" (forward) or "B precedes A" (backward), within `max_dtime` seconds. A hypothesis is observed every time A occurs. It becomes a rule once B was there in `min_eval_true` of at most `max_observations` observations, and is dropped as soon as that can no longer happen. `min_eval_true` comes from a binomial test with `p0` and `alpha`. The same `seed` and logs give the same rules. If events come in bursts, raise `candidates_size`: a full candidate list takes no new logs until its oldest is older than `max_dtime`.
 
-Every log that takes part checks every rule. A forward rule waits up to `max_dtime` seconds after A for B; a backward rule looks back that far when A comes. Each rule keeps its last `max_observations` checks and alerts when they hold more misses than training allows; after an alert, its window starts again. With `process()`, training logs are checked too, from the log after the one a rule was learned from.
+Every log that takes part checks every rule. A forward rule waits up to `max_dtime` seconds after A for B; a backward rule looks back that far when A comes. Each B counts for one A only, in training too: two A with a single B give one miss. Each rule keeps its last `max_observations` checks and alerts when they hold more misses than training allows. After an alert, it starts counting again.
 
-Time is the log time of the parser's `Time` header variable in whole seconds, not the clock: a missing B shows on the first log after its window. Logs without a readable `Time` are skipped.
+With `process()`, training logs are checked too; logs reused from the configure phase are only trained on. A backward rule does not know a B that came before its first check, a restore or a federation, and counts it as missing.
 
-Without `events`, the event of a log is its event ID. With `events`, only the configured event IDs take part. The event is then the event ID with the values of its configured variables, so rules are learned per value, for example per user.
+Time is the log time of the parser's `Time` header variable in whole seconds, not the clock: a missing B shows on the first log that takes part after its window. Logs should arrive in the order of that time: one out of order can raise a false alert or hide a missing B. Logs whose `Time` is missing, unreadable or without a date are skipped.
 
-Only the rules are saved (`persist`, `export_state`) and federated, each with the `max_dtime` it was learned with. After a restore or a federation, the detector uses the longest of these windows if it is longer than its own; a rule learned twice keeps the more tolerant threshold. Hypotheses and pending checks start empty.
+Without `events`, the event of a log is its event ID. With `events`, only the configured event IDs take part. The event is then the event ID with the values of its configured variables, so rules are learned per value, for example per user. `global` has no effect.
+
+Only the rules are saved (`persist`, `export_state`) and federated, each with the `max_dtime` it was learned with. After a restore or a federation, the detector uses the longest of these windows if it is longer than its own; a rule learned twice keeps the version that allows more misses. Every rule then starts counting again.
 
 ### Auto configuration
 
-With `auto_config: True` and a configure phase (`data_use_configure`), the detector sets the parameters left at `null` from its logs; a parameter it cannot measure keeps its default, with a warning. `max_dtime` holds 99.9 % of the delays between events that belong together, at most `auto_config_params.max_dtime_limit`. `max_observations` is the largest value up to 500 whose `min_eval_true` a typical event reaches within half the training, at least 10. `dtime_discard` is twice the longest pause of a frequent event, at least `eval_dtime`.
+With `auto_config: True` and a configure phase (`data_use_configure`), the detector sets the parameters left at `null` from its logs:
 
-Without a configure phase, `null` means 5 s, 500 and 180 s, and a pair has to hold 439 times to become a rule. `p0`, `alpha` and `events` stay your choice.
+- **`max_dtime`**: covers 99.9 % of the delays between events that belong together, at most `auto_config_params.max_dtime_limit`. B belongs to a frequent A if, in 90 % of cases, it follows or precedes A within about a fifth of the average time between two B; longer delays do not count, and every delay counts as at least 1 s. For slower pairs, set `max_dtime` yourself. All rules share this window, so a slow pair widens it for the fast ones too. The phase keeps every pair of events within the limit in memory, so lower the limit if there are many different events.
+- **`max_observations`**: the largest value up to 500 whose `min_eval_true` a typical event reaches within half the training, at least 10.
+- **`dtime_discard`**: twice the longest pause of a frequent event, at least `eval_dtime`.
+
+A parameter it cannot measure keeps its default, with a warning. Without a configure phase, `null` means 5 s, 500 and 180 s, and a pair has to hold 439 times to become a rule. `p0`, `alpha` and `events` stay your choice. If most logs share one event ID, set `events` to the variables that tell them apart, such as `Type` in audit logs; otherwise the detector may find no rules.
 
 ```yaml title="Configuration"
 detectors:
-  LoginSessionDetector:
+  EventCorrelationDetector:
     method_type: event_correlation_detector
     auto_config: true
     params:
@@ -89,7 +95,7 @@ All parameters this detector accepts, grouped by the YAML block they go in. **Sc
     | `generation_factor` | number | 1.0 | specific | Probability that a log is paired with all current candidates into new hypotheses. |
     | `candidates_size` | integer | 10 | specific | Candidates kept at most. |
     | `max_observations` | integer, null | None | specific | Observations a hypothesis is tested on before it becomes a rule or is dropped, and the number of recent checks a rule is judged on. At least 2 and at most 1000; larger values can overflow the binomial test. None: the configure phase picks it; without one, 500. |
-    | `p0` | number | 0.9 | specific | Share of observations in which a pair must hold to become a rule (binomial test). |
+    | `p0` | number | 0.9 | specific | Share of observations in which a true pair is expected to hold (binomial test). |
     | `alpha` | number | 0.05 | specific | Significance level of the binomial test. |
     | `eval_dtime` | number | 120.0 | specific | Seconds of log time between the rounds that drop hypotheses no longer observed. |
     | `dtime_discard` | number, null | None | specific | Seconds of log time without observations after which a hypothesis is dropped. Must be >= eval_dtime. None: the configure phase picks it; without one, 180, or eval_dtime if that is longer. |
