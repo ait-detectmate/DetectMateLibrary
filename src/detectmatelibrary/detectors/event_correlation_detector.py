@@ -11,6 +11,7 @@ from collections import OrderedDict, defaultdict, deque
 from enum import Enum
 from functools import lru_cache
 from itertools import chain
+from statistics import median
 from typing import (
     Any, Callable, Deque, Dict, Generic, Iterable, Iterator, List, Optional, Set, Tuple, TypeVar
 )
@@ -712,10 +713,6 @@ class FollowUps:
         self._recent[event] = time
         self._followed[event] = set()
 
-    def items(self) -> Iterator[Tuple[Tuple[Event, Event], List[int]]]:
-        """The delays of each pair, forward and backward."""
-        return chain(self.forward.items(), self.backward.items())
-
     def _add_forward(self, event: Event, time: int) -> None:
         """The event follows each recent event that it did not follow yet."""
         for trigger, seen in self._recent.items():
@@ -746,7 +743,7 @@ class EventTiming:
     def __init__(self, limit: float) -> None:
         self.logs = 0
         self.counts: Dict[Event, int] = defaultdict(int)
-        self.pauses: Dict[Event, int] = {}
+        self.pauses: Dict[Event, List[int]] = defaultdict(list)
         self.follow_ups = FollowUps(limit)
         self._last_time: Dict[Event, int] = {}
         self._first, self._latest = math.inf, -math.inf
@@ -768,8 +765,8 @@ class EventTiming:
 
     def longest_pause(self, min_count: float) -> Optional[int]:
         """The longest pause of an event that comes min_count times or more."""
-        pauses = [pause for event, pause in self.pauses.items() if self.counts[event] >= min_count]
-        return max(pauses, default=None)
+        frequent = [max(pauses) for event, pauses in self.pauses.items() if self.counts[event] >= min_count]
+        return max(frequent, default=None)
 
     def comes_by_chance(self, event: Event, delay: int) -> bool:
         """The event comes within delay seconds by chance, at its rate.
@@ -789,32 +786,50 @@ class EventTiming:
             return
 
         if event in self._last_time:
-            self.pauses[event] = max(self.pauses.get(event, 0), time - self._last_time[event])
+            self.pauses[event].append(time - self._last_time[event])
         self._last_time[event] = time
         self.follow_ups.add(event, time)
         self._first, self._latest = min(self._first, time), time
 
 
+def _is_gap_between_pairs(
+    timing: EventTiming, pair: Tuple[Event, Event], found: Dict[Tuple[Event, Event], List[int]]
+) -> bool:
+    """The delays lead from one pair to the next, not from an event to its
+    partner.
+
+    They are longer than half a typical pause of the trigger, and the other
+    order is at least as frequent: a long pause interrupts the gap, not a pair.
+    """
+    trigger, implied = pair
+    delays, other_order = found[pair], found.get((implied, trigger), [])
+    typical_pause = median(timing.pauses.get(trigger, [math.inf]))
+    return len(other_order) >= len(delays) and 2 * median(delays) > typical_pause
+
+
 def _delays_that_belong(
-    timing: EventTiming, pair: Tuple[Event, Event], delays: List[int], min_count: float
+    timing: EventTiming, pair: Tuple[Event, Event], found: Dict[Tuple[Event, Event], List[int]],
+    min_count: float
 ) -> List[int]:
     """The delays too short to be chance, if the trigger comes often enough for
-    a rule and they cover FOLLOW_SHARE of its cases; otherwise none."""
+    a rule, they cover FOLLOW_SHARE of its cases and do not lead to the next
+    pair; otherwise none."""
     trigger, implied = pair
     count = timing.counts[trigger]
     if count < min_count:
         return []
 
-    short = [delay for delay in delays if not timing.comes_by_chance(implied, delay)]
-    return short if len(short) >= FOLLOW_SHARE * count else []
+    short = [delay for delay in found[pair] if not timing.comes_by_chance(implied, delay)]
+    covered = len(short) >= FOLLOW_SHARE * count
+    return short if covered and not _is_gap_between_pairs(timing, pair, found) else []
 
 
 def pick_window(timing: EventTiming, min_count: float) -> Optional[float]:
     """Seconds that hold FOLLOW_QUANTILE of the delays of the events that
     belong together, at least 1."""
     delays: List[int] = []
-    for pair, found in timing.follow_ups.items():
-        delays += _delays_that_belong(timing, pair, found, min_count)
+    for found in (timing.follow_ups.forward, timing.follow_ups.backward):
+        delays += chain.from_iterable(_delays_that_belong(timing, pair, found, min_count) for pair in found)
     if not delays:
         return None
 

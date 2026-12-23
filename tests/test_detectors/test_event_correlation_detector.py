@@ -334,7 +334,7 @@ class TestEventTiming:
     def test_older_logs_change_no_pause_and_no_delay(self):
         timing = _timing([(1, 100), (2, 101), (1, 50), (2, 40), (1, 110)])
         assert timing.counts == {(1,): 3, (2,): 2}
-        assert timing.pauses == {(1,): 10}
+        assert timing.pauses == {(1,): [10]}
         assert dict(timing.follow_ups.forward) == {((1,), (2,)): [1], ((2,), (1,)): [9]}
 
 
@@ -367,6 +367,37 @@ class TestSettingsPicking:
             lines, _ = _pairs(40, period=120, delay=7)
             lines[late + 1] = (2, lines[late][1] + 30)
             assert pick_window(_timing(lines), min_count=10) == 7
+
+    def test_the_gap_to_the_next_pair_does_not_widen_the_window(self):
+        """Event 1 comes again 7 seconds after event 2, except after a long
+        pause; some events 2 are missing, one is late, and the logs start and
+        end in the middle of a pair."""
+        before, time = _pairs(40, period=8, missing=range(3, 40, 7))
+        before[3] = (2, before[3][1] + 4)
+        after, _ = _pairs(1, start=time + 3600)
+        assert pick_window(_timing((before + after)[1:-1]), min_count=10) == 5
+
+    def test_a_pair_longer_than_the_gap_to_the_next_is_picked(self):
+        """Event 1 comes again 1 second after event 2, except after a pause."""
+        before, time = _pairs(20, period=6, delay=5)
+        after, _ = _pairs(20, start=time + 3600, period=6, delay=5)
+        assert pick_window(_timing(before + after), min_count=10) == 5
+
+    def test_a_partner_on_both_sides_is_picked(self):
+        """Event 2 comes 3 seconds before and 4 seconds after event 1, which
+        comes every 8 seconds, once 2 seconds early."""
+        before, time = _pairs(20, period=8, delay=4)
+        after, _ = _pairs(20, start=time + 3600, period=8, delay=4)
+        lines = before + after
+        early = [(2, time - 3) for _, time in lines[::2]]
+        lines[10] = (1, lines[10][1] - 2)
+        timing = _timing(sorted(lines + early, key=lambda line: line[1]))
+        assert pick_window(timing, min_count=10) == 6
+
+    def test_an_event_that_comes_once_can_have_a_partner(self):
+        """It has no pause to compare its delays with."""
+        lines = [(2, 0), (3, 10), (2, 20), (1, 10_000)]
+        assert pick_window(_timing(lines), min_count=1) == 10
 
     def test_window_holds_the_longest_delay_of_a_few(self):
         """Event 2 also comes alone, so only the delays after event 1 count."""
@@ -597,6 +628,16 @@ class TestEventCorrelationDetectorAutoConfig:
         quiet, _ = _pairs(5, start=time + 60, period=60)
         detector = _auto_detector(p0=1.0)
         assert _run(detector, before + late + after + quiet) == {}
+        assert {rule[:3] for rule in _rules(detector)} == {("forward", 1, 2), ("back", 2, 1)}
+
+    def test_a_long_pause_causes_no_false_alerts(self):
+        """A long pause makes the 7 seconds to the next event 1 look like more
+        than chance: event 1 would also have to follow event 2."""
+        before, time = _pairs(40, period=8)
+        after, time = _pairs(1, start=time + 3600)
+        quiet, _ = _pairs(5, start=time + 60, period=60)
+        detector = _detector(auto_config=True, data_use_configure=len(before + after), p0=1.0)
+        assert _run(detector, before + after + quiet) == {}
         assert {rule[:3] for rule in _rules(detector)} == {("forward", 1, 2), ("back", 2, 1)}
 
     def test_values_you_set_are_kept(self):
