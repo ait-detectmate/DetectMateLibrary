@@ -155,7 +155,7 @@ A layer between `common/` and `detectors`, imported as `from detectmatelibrary.b
 
 - **`TrackerDetector(CoreDetector)`** — manages detector persistence. Builds the `EventPersistency` stores (`persistency`, `auto_conf_persistency`), starts the `persist:` saver, and implements `export_state`/`import_state` and the federation hooks `to_binary`, `load_binary`, and `aggregate_strategy`. `TrackerDetectorConfig` adds `persist`.
   - **`VariableDetector(TrackerDetector)`** — per-variable model detectors (NewValue, Combo, MissingValue, Charset, ValueRange, BigramFrequency).
-  - NewEvent and EventSequence subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
+  - NewEvent, EventSequence and EventCorrelation subclass `TrackerDetector` directly. SCVS and ECVC use `CountVectorDetector`.
 - **`DeepLearningDetector(CoreDetector)`** — DeepLog and LogBERT. Rule and Random subclass `CoreDetector`.
   JAX/Flax are imported only by `utils/deep_learning/` models and the `DeeplogDetector`/`LogBertDetector` modules, which `detectors/__init__.py` loads lazily; keep `base_detectors/` (incl. `deeplearning_detector.py`) free of JAX imports. Lazily exported components are listed in their package's `LAZY_METHOD_TYPES` so `selectComponent` can find them (`tests/test_others/test_lazy_imports.py` guards this).
 
@@ -245,7 +245,7 @@ def set_configuration(self) -> None:
     self.config.auto_config = False
 ```
 
-(`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection.)
+(`EventSequenceDetector` additionally writes `self.config.fixed_window_size`, since its configure phase picks a window length rather than a variable selection; `EventCorrelationDetector` writes `max_dtime`, `max_observations` and `dtime_discard` instead, only where they are `None`.)
 
 Every other field — `persist`, `auto_config_params`, any detector-specific param — is operator input and is left untouched by construction, since nothing here reassigns `self.config`. Rebuilding the config wholesale is what used to drop `persist` (and everything else) silently.
 

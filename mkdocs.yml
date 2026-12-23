@@ -68,8 +68,9 @@ nav:
       - 09_Bigram Frequency Detector: detectors/bigram_frequency.md
       - 10_SCVS Detector: detectors/scvs_detector.md
       - 11_ECVC Detector: detectors/ecvc_detector.md
-      - 12_DeepLog Detector: detectors/deeplog.md
-      - 13_LogBERT Detector: detectors/logbert.md
+      - 12_Event Correlation Detector: detectors/event_correlation.md
+      - 13_DeepLog Detector: detectors/deeplog.md
+      - 14_LogBERT Detector: detectors/logbert.md
     - Alert Aggregator types:
       - 00_Basic Concat: alert_aggregators/basic_concatenation.md
       - 01_LogID Count: alert_aggregators/logid_count.md

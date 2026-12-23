@@ -12,6 +12,7 @@ from .bigram_frequency_detector import BigramFrequencyDetector, BigramFrequencyD
 from .scvs_detector import SCVSDetector, SCVSDetectorConfig
 from .ecvc_detector import ECVCDetector, ECVCDetectorConfig
 from .missing_value_detector import MissingValueDetector, MissingValueDetectorConfig
+from .event_correlation_detector import EventCorrelationDetector, EventCorrelationDetectorConfig
 
 # The deep learning detectors load JAX/Flax, so they are imported on first
 # access rather than with the package.
@@ -61,6 +62,8 @@ __all__ = [
     "ECVCDetectorConfig",
     "MissingValueDetector",
     "MissingValueDetectorConfig",
+    "EventCorrelationDetector",
+    "EventCorrelationDetectorConfig",
     "DeeplogDetector",
     "DeeplogDetectorConfig",
     "LogBertDetector",

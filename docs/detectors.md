@@ -107,8 +107,9 @@ The detectors are numbered from simplest to most complex, and the sidebar lists 
 | 09 | [Bigram Frequency Detector](detectors/bigram_frequency.md) | Values whose character pairs are improbable under a learned frequency model. |
 | 10 | [SCVS Detector](detectors/scvs_detector.md) | Sequence Count Vector Set: windows whose event counts never occurred in training. |
 | 11 | [ECVC Detector](detectors/ecvc_detector.md) | Event Count Vector Clustering: windows whose event counts are far from those seen in training. |
-| 12 | [DeepLog Detector](detectors/deeplog.md) | Unexpected next events in a sequence, predicted by an LSTM. |
-| 13 | [LogBERT Detector](detectors/logbert.md) | Unexpected events in a sequence, predicted by a Transformer. |
+| 12 | [Event Correlation Detector](detectors/event_correlation.md) | Events that stop following or preceding each other within seconds, as they did in training. |
+| 13 | [DeepLog Detector](detectors/deeplog.md) | Unexpected next events in a sequence, predicted by an LSTM. |
+| 14 | [LogBERT Detector](detectors/logbert.md) | Unexpected events in a sequence, predicted by a Transformer. |
 
 ## Configuration
 
@@ -143,7 +144,7 @@ reference below explains the blocks those files use.
 `data_use_configure` therefore uses that block even if `auto_config` is left out. The
 example configurations set `auto_config: false` anyway, to make this explicit. If
 `auto_config` is `True` *and* `data_use_configure` is set, the configure phase replaces the
-`events` block with its own selection.
+`events` block with its own selection; the Event Correlation Detector keeps it.
 
 When `auto_config` is set to `False`, the detector expects an explicit `events` or `global` block that specifies exactly which variables to monitor. `events` refers to event-specific variables while `global` refers to variables that are not bound to events (`header_variables` can but don't have to be event bound):
 
@@ -202,7 +203,7 @@ Beyond the common parameters, detectors inherit the parameters of the group they
 
 ### Tracker detectors
 
-The detectors that keep their model in persistency stores ([New Event](detectors/new_event.md), [New Value](detectors/new_value.md), [New Value Combo](detectors/combo.md), [Missing Value](detectors/missing_value.md), [Value Range](detectors/value_range.md), [Charset](detectors/charset.md), [Event Sequence](detectors/event_sequence.md), [Bigram Frequency](detectors/bigram_frequency.md), [SCVS](detectors/scvs_detector.md), [ECVC](detectors/ecvc_detector.md)) share the following parameters, inherited from `TrackerDetectorConfig`. Only these detectors accept a `persist:` block (see [Saving state (persist)](#saving-state-persist)).
+The detectors that keep their model in persistency stores ([New Event](detectors/new_event.md), [New Value](detectors/new_value.md), [New Value Combo](detectors/combo.md), [Missing Value](detectors/missing_value.md), [Value Range](detectors/value_range.md), [Charset](detectors/charset.md), [Event Sequence](detectors/event_sequence.md), [Bigram Frequency](detectors/bigram_frequency.md), [SCVS](detectors/scvs_detector.md), [ECVC](detectors/ecvc_detector.md), [Event Correlation](detectors/event_correlation.md)) share the following parameters, inherited from `TrackerDetectorConfig`. Only these detectors accept a `persist:` block (see [Saving state (persist)](#saving-state-persist)).
 
 <!-- Start tracker_arguments -->
 ???+ note "Top level"
@@ -345,9 +346,10 @@ blocks:
   every run.
 
 The configure phase writes its results into the top-level `events` block (and,
-for `EventSequenceDetector`, into `fixed_window_size`) and then sets
-`auto_config` to `False`. It never modifies either input block, so a config can
-be rerun with `auto_config: False` and reproduce the same detector.
+for `EventSequenceDetector`, into `fixed_window_size`; `EventCorrelationDetector`
+sets `max_dtime`, `max_observations` and `dtime_discard` instead, only where they
+are `null`) and then sets `auto_config` to `False`. It changes nothing else, so a
+config can be rerun with `auto_config: False` and reproduce the same detector.
 
 ### Stability classification (optional)
 
