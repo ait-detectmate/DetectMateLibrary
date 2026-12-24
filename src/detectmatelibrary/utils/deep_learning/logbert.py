@@ -12,8 +12,8 @@ from typing import Any, Callable
 from tqdm import tqdm
 from math import ceil
 
-from detectmatelibrary.utils.deep_learning._op import PAD, CheckPoint, Mask, batched, smallest_top_k
-from detectmatelibrary.utils.deep_learning.imodel import DeepModel
+from detectmatelibrary.utils.deep_learning._op import CheckPoint, Mask, batched, smallest_top_k
+from detectmatelibrary.utils.deep_learning.imodel import PAD, DeepModel
 from detectmatelibrary.utils.finetune import Combinations
 
 import logging

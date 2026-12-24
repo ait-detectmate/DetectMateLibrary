@@ -61,14 +61,15 @@ nav:
       - 02_New Event Detector: detectors/new_event.md
       - 03_New Value Detector: detectors/new_value.md
       - 04_New Value Combo Detector: detectors/combo.md
-      - 05_Value Range Detector: detectors/value_range.md
-      - 06_Charset Detector: detectors/charset.md
-      - 07_Event Sequence Detector: detectors/event_sequence.md
-      - 08_Bigram Frequency Detector: detectors/bigram_frequency.md
-      - 09_SCVS Detector: detectors/scvs_detector.md
-      - 10_ECVC Detector: detectors/ecvc_detector.md
-      - 11_DeepLog Detector: detectors/deeplog.md
-      - 12_LogBERT Detector: detectors/logbert.md
+      - 05_Missing Value Detector: detectors/missing_value.md
+      - 06_Value Range Detector: detectors/value_range.md
+      - 07_Charset Detector: detectors/charset.md
+      - 08_Event Sequence Detector: detectors/event_sequence.md
+      - 09_Bigram Frequency Detector: detectors/bigram_frequency.md
+      - 10_SCVS Detector: detectors/scvs_detector.md
+      - 11_ECVC Detector: detectors/ecvc_detector.md
+      - 12_DeepLog Detector: detectors/deeplog.md
+      - 13_LogBERT Detector: detectors/logbert.md
     - Alert Aggregator types:
       - 00_Basic Concat: alert_aggregators/basic_concatenation.md
       - 01_LogID Count: alert_aggregators/logid_count.md

@@ -18,10 +18,11 @@ cd DetectMateLibrary
 uv sync
 ```
 
-(If you prefer pip/venv, create a virtualenv first.)
+Changes to the source tree are then reflected immediately.
 
-Changes to the source tree are then reflected immediately. To install DetectMate
-as a library into a different environment instead:
+## Install with pip
+
+To install DetectMate as a library into a different environment, create a virtual environment first.
 
 ```console title="Install with pip"
 uv pip install --no-cache-dir /path/to/DetectMateLibrary

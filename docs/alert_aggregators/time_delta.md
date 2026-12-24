@@ -11,9 +11,9 @@ Time Delta groups alerts by their time difference. [Landauer et al.](https://dl.
 
 ## At a glance
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ❌ | ❌ | ❌ | ❌ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ❌ | ❌ | ❌ | ❌ | ❌ |
 
 ## Description
 

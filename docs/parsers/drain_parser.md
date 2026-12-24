@@ -12,9 +12,9 @@ Input and output schemas in the pipeline
 | **Output** | [ParserSchema](../schemas.md) | Structured log   |
 
 
-| Learns from training data | Auto-configuration | Needs `events` | Federation |
-|---|---|---|---|
-| ✅ | ✅  | ❌  | ✅ |
+|Use train data | Auto-configuration | Needs `events` | Federation | Can store data|
+|---|---|---|---|---|
+| ✅ | ✅  | ❌  | ✅ | ✅ |
 
 !!! warning "Not yet stable"
     This parser is not yet in a stable release and may behave differently across platforms or hardware.
@@ -49,6 +49,18 @@ Templates are reset after each training round (`reset_in_post_train: true`):
 
 ```python title="Reset example"
 --8<-- "docs/examples/parsers/drain_parser.py:example_2"
+```
+
+### Save and load templates
+
+Use the trained `parser` from the first example to save its templates to a file and load them into a new parser. See [Parser generators](../parsers.md#parser-generators).
+
+```python
+snapshot = "snapshots/drain.msgpack"
+parser.export_state(snapshot)
+
+restored = DrainParser()
+restored.import_state(snapshot)
 ```
 
 ## Configuration file
