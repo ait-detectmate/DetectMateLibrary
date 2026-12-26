@@ -1,6 +1,6 @@
 # flake8: noqa
 
-PATH = "tests/test_data/"
+PATH = "tests/unit/test_data/"
 
 # --8<-- [start:config]
 # Define your PATH to get the data

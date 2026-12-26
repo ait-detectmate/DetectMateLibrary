@@ -42,7 +42,7 @@ Run the tests with the `dev` group. It includes the `full` extra, which installs
 uv run --dev pytest
 ```
 
-The tests in `tests/test_utils/test_deep_learning.py` use the `deeplearning`
+The tests in `tests/unit/utils/deep_learning/test_deep_learning.py` use the `deeplearning`
 marker and are skipped by default. Either `--run-deeplearning` or
 `--run-ignored` enables them. Use `-m deeplearning` to select just this group.
 
@@ -169,7 +169,7 @@ You can also include the whole file by dropping the `:section` suffix
 are the norm. Because `check_paths: true` is set, the build aborts if the file or
 marker doesn't exist, so a missing snippet is caught at build time.
 
-**3. Make sure it's testable.** The test (`tests/test_docs/test_doc_examples.py`)
+**3. Make sure it's testable.** The test (`tests/unit/test_doc_examples.py`)
 globs every `.py` under `docs/examples/` and runs each one as a script via
 `runpy.run_path(..., run_name="__main__")`. There is no plugin and no assert
 requirement: a snippet passes as long as it runs standalone without raising. If
@@ -180,7 +180,7 @@ these commands. [Test setup](user_guide/installation.md#step-3-run-unit-tests)
 
 ```console title="Run different unit tests"
 uv run --dev pytest --run-ignored --run-ignored-mongo --run-ignored-redis
-uv run --dev pytest tests/test_docs --run-ignored --run-ignored-mongo --run-ignored-redis
+uv run --dev pytest tests/unit/test_doc_examples.py --run-ignored --run-ignored-mongo --run-ignored-redis
 ```
 
 **4. Component pages: a YAML file, and generated argument tables.** Each parser and

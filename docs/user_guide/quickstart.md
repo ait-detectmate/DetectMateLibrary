@@ -15,7 +15,7 @@ We developed three tutorials that show how to work with DetectMate using a few s
 
 Set up your working directory before starting the tutorials.
 
-1. Download the audit logs and their matching templates. [Audit logs](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit.log) · [Audit templates](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit_templates.txt)
+1. Download the audit logs and their matching templates. [Audit logs](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/unit/test_data/audit.log) · [Audit templates](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/unit/test_data/audit_templates.txt)
 
 2. Install the DetectMateLibrary package.
 
@@ -90,7 +90,7 @@ Finally, we run the pipeline.
 
 The earlier pipeline processes only a single log data source, and intermediate schemas are discarded, while any output is saved permanently. In this example, two log sources will run at the same time, and the detector and alert-aggregation outputs will be stored in a Redis service.
 
-Download the Apache logs as a second source. [Apache logs](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/apache.log)
+Download the Apache logs as a second source. [Apache logs](https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/unit/test_data/apache.log)
 
 ### 0. Prepare logs
 
