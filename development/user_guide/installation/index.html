@@ -2416,7 +2416,7 @@ extras: you install only what you need.</p>
 The full test run below includes them through <code>--run-ignored</code>.
 <a href="../../development/#add-tests-and-run-pytest">Run just the deep-learning utility tests</a></p>
 <p>To run all unit tests, first start the database containers:</p>
-<div class="language-console highlight"><span class="filename">Start the databases</span><pre><span></span><code><span class="go">docker compose -f tests/test_schemas/compose.yaml up -d</span>
+<div class="language-console highlight"><span class="filename">Start the databases</span><pre><span></span><code><span class="go">docker compose -f tests/unit/test_schemas/compose.yaml up -d</span>
 </code></pre></div>
 <p>and then run:</p>
 <div class="language-console highlight"><span class="filename">Run all the unit tests</span><pre><span></span><code><span class="go">uv run pytest --run-ignored --run-ignored-mongo --run-ignored-redis</span>

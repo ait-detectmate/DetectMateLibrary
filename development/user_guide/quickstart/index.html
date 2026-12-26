@@ -2503,7 +2503,7 @@
 <p>Set up your working directory before starting the tutorials.</p>
 <ol>
 <li>
-<p>Download the audit logs and their matching templates. <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit.log">Audit logs</a> · <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/audit_templates.txt">Audit templates</a></p>
+<p>Download the audit logs and their matching templates. <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/unit/test_data/audit.log">Audit logs</a> · <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/unit/test_data/audit_templates.txt">Audit templates</a></p>
 </li>
 <li>
 <p>Install the DetectMateLibrary package.</p>
@@ -2695,7 +2695,7 @@ Documentation of the <a href="../../pipeline/">Pipeline</a>.</p>
 </code></pre></div>
 <h2 id="run-expert-pipeline">Run expert pipeline</h2>
 <p>The earlier pipeline processes only a single log data source, and intermediate schemas are discarded, while any output is saved permanently. In this example, two log sources will run at the same time, and the detector and alert-aggregation outputs will be stored in a Redis service.</p>
-<p>Download the Apache logs as a second source. <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/test_data/apache.log">Apache logs</a></p>
+<p>Download the Apache logs as a second source. <a href="https://github.com/ait-detectmate/DetectMateLibrary/blob/main/tests/unit/test_data/apache.log">Apache logs</a></p>
 <h3 id="0-prepare-logs">0. Prepare logs</h3>
 <p>Load the Audit and Apache datasets and give each a distinct log source.</p>
 <div class="language-python highlight"><span class="filename">Prepare logs</span><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">detectmatelibrary.helper.from_to</span><span class="w"> </span><span class="kn">import</span> <span class="n">From</span>

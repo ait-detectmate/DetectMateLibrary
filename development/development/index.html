@@ -2313,7 +2313,7 @@ and is installed with the <code>dev</code> dependency group. To ensure pre-commi
 <p>Run the tests with the <code>dev</code> group. It includes the <code>full</code> extra, which installs all optional dependencies.</p>
 <div class="language-console highlight"><span class="filename">Run unit tests</span><pre><span></span><code><span class="go">uv run --dev pytest</span>
 </code></pre></div>
-<p>The tests in <code>tests/test_utils/test_deep_learning.py</code> use the <code>deeplearning</code>
+<p>The tests in <code>tests/unit/utils/deep_learning/test_deep_learning.py</code> use the <code>deeplearning</code>
 marker and are skipped by default. Either <code>--run-deeplearning</code> or
 <code>--run-ignored</code> enables them. Use <code>-m deeplearning</code> to select just this group.</p>
 <div class="language-console highlight"><span class="filename">Run deep-learning utility tests</span><pre><span></span><code><span class="go">uv run --dev pytest --run-deeplearning -m deeplearning</span>
@@ -2406,7 +2406,7 @@ markers:</p>
 (<code>--8&lt;-- "docs/examples/parsers/template_tree_matcher.py"</code>), but section markers
 are the norm. Because <code>check_paths: true</code> is set, the build aborts if the file or
 marker doesn't exist, so a missing snippet is caught at build time.</p>
-<p><strong>3. Make sure it's testable.</strong> The test (<code>tests/test_docs/test_doc_examples.py</code>)
+<p><strong>3. Make sure it's testable.</strong> The test (<code>tests/unit/test_doc_examples.py</code>)
 globs every <code>.py</code> under <code>docs/examples/</code> and runs each one as a script via
 <code>runpy.run_path(..., run_name="__main__")</code>. There is no plugin and no assert
 requirement: a snippet passes as long as it runs standalone without raising. If
@@ -2415,7 +2415,7 @@ those calls rather than letting them fail. The documentation tests are opt-in
 because some examples use MongoDB or Redis. Start both services before running
 these commands. <a href="../user_guide/installation/#step-3-run-unit-tests">Test setup</a></p>
 <div class="language-console highlight"><span class="filename">Run different unit tests</span><pre><span></span><code><span class="go">uv run --dev pytest --run-ignored --run-ignored-mongo --run-ignored-redis</span>
-<span class="go">uv run --dev pytest tests/test_docs --run-ignored --run-ignored-mongo --run-ignored-redis</span>
+<span class="go">uv run --dev pytest tests/unit/test_doc_examples.py --run-ignored --run-ignored-mongo --run-ignored-redis</span>
 </code></pre></div>
 <p><strong>4. Component pages: a YAML file, and generated argument tables.</strong> Each parser and
 detector page shows a configuration file next to its example

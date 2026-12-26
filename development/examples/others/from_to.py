@@ -1,6 +1,6 @@
 
 # flake8: noqa
-log_path = "tests/test_data/logs.log"
+log_path = "tests/unit/test_data/logs.log"
 output_path = "dummy"
 
 

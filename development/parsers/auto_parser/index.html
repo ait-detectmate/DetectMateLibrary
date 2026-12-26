@@ -2253,7 +2253,7 @@
     <span class="n">config</span> <span class="o">=</span> <span class="n">yaml</span><span class="o">.</span><span class="n">safe_load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
 <span class="n">parser</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"AutoParser"</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
 
-<span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">parsed_log</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">From</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="s2">"tests/test_data/audit.log"</span><span class="p">)):</span>
+<span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">parsed_log</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">From</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="s2">"tests/unit/test_data/audit.log"</span><span class="p">)):</span>
     <span class="k">if</span> <span class="n">j</span> <span class="o">==</span> <span class="mi">15</span><span class="p">:</span>
         <span class="k">break</span>
 
@@ -2264,7 +2264,7 @@
 <span class="n">config</span><span class="p">[</span><span class="s2">"parsers"</span><span class="p">][</span><span class="s2">"AutoParser"</span><span class="p">][</span><span class="s2">"params"</span><span class="p">][</span><span class="s2">"fix_type"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"Audit"</span>
 <span class="n">parser</span> <span class="o">=</span> <span class="n">AutoParser</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"AutoParser"</span><span class="p">,</span> <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">)</span>
 
-<span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">parsed_log</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">From</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="s2">"tests/test_data/audit.log"</span><span class="p">)):</span>
+<span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">parsed_log</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">From</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">parser</span><span class="p">,</span> <span class="s2">"tests/unit/test_data/audit.log"</span><span class="p">)):</span>
     <span class="k">if</span> <span class="n">j</span> <span class="o">==</span> <span class="mi">15</span><span class="p">:</span>
         <span class="k">break</span>
 
